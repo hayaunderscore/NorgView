@@ -1,0 +1,48 @@
+cmake_minimum_required(VERSION 3.12)
+include(cmake/CPM.cmake)
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+project(norgview VERSION "1.0" LANGUAGES C CXX)
+
+# raylib
+CPMAddPackage(
+	URI "gh:raysan5/raylib#6.0"
+	OPTIONS "BUILD_EXAMPLES OFF" "BUILD_GAMES OFF" "GLFW_BUILD_WAYLAND ON"
+)
+# battery-embed
+CPMAddPackage("gh:batterycenter/embed@1.2.19")
+
+file(GLOB_RECURSE PROJECT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/*.c") # Define PROJECT_SOURCES as a list of all source files
+set(PROJECT_INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src/") # Define PROJECT_INCLUDE to be the path to the include directory of the project
+
+add_compile_definitions(NO_FONT_AWESOME) # Please shut the fuck up
+
+add_executable(${PROJECT_NAME})
+target_sources(${PROJECT_NAME} PRIVATE ${PROJECT_SOURCES})
+target_include_directories(${PROJECT_NAME} PRIVATE ${PROJECT_INCLUDE})
+target_link_libraries(${PROJECT_NAME} PRIVATE raylib)
+
+b_embed(${PROJECT_NAME} resources/default.wdb)
+b_embed(${PROJECT_NAME} resources/unifont.otf)
+b_embed(${PROJECT_NAME} resources/background.png)
+
+# Checks if OSX and links appropriate frameworks (Only required on MacOS)
+if (APPLE)
+    target_link_libraries(${PROJECT_NAME} "-framework IOKit")
+    target_link_libraries(${PROJECT_NAME} "-framework Cocoa")
+    target_link_libraries(${PROJECT_NAME} "-framework OpenGL")
+endif()
+
+# tinyfiledialogs needs these libraries to be linked manually on MinGW
+if (WIN32)
+	target_link_libraries(${PROJECT_NAME} PRIVATE comdlg32 ole32)
+endif()
+
+# Make sure the executable lands in the release folder
+set_target_properties(${PROJECT_NAME} PROPERTIES
+	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/release"
+)
