@@ -39,7 +39,7 @@ endif()
 
 # tinyfiledialogs needs these libraries to be linked manually on MinGW
 if (WIN32)
-	target_link_libraries(${PROJECT_NAME} PRIVATE comdlg32 ole32)
+	target_link_libraries(${PROJECT_NAME} PRIVATE comdlg32 ole32 -static)
 endif()
 
 # Make sure the executable lands in the release folder
