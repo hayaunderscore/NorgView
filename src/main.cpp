@@ -1,16 +1,17 @@
 #include <chrono>
-#include <cstdint>
 #include <future>
 
+#include "formats/context.hpp"
+#include "formats/organya.hpp"
 #include "thirdparty/imgui/imgui.h"
 #include "thirdparty/imgui/rlImGui.h"
 
+#include "thirdparty/miniaudio.h"
+#include "thirdparty/organya.h"
 #include "thirdparty/tinyfiledialogs.h"
 
-#define ORGANYA_IMPLEMENTATION
-#include "thirdparty/organya.h"
-
 #include <battery/embed.hpp>
+#include <memory>
 #include <raylib.h>
 
 #define SCREEN_WIDTH					320
@@ -21,55 +22,47 @@
 #define ORGANYA_VISUALIZER_MILLISECONDS 100
 #define ORGANYA_VISUALIZER_AMPLITUDE	100
 
+#define SONG_DISPLAY_FORMAT				"♪ %s"
+
+static ma_device device;
+
 static float visualBuffer[ORGANYA_SAMPLE_RATE] = { 0 };
-static organya_context ctx;
-static organya_comments* ctxComments;
 static bool loadedSong = false;
-
-static void organya_callback(void* samples, unsigned int len)
-{
-	organya_context_generate_samples(&ctx, (float*)samples, len);
-
-	for (unsigned int i = 0; i < ORGANYA_SAMPLE_RATE - len; i++)
-		visualBuffer[i] = visualBuffer[i + len];
-	for (unsigned int i = 0; i < len; i++)
-		visualBuffer[ORGANYA_SAMPLE_RATE - len + i] = ((float*)samples)[i];
-}
 
 static Font fon;
 
-static struct {
-	std::string title;
-} songInfo;
+static std::unique_ptr<MusicContext> currentContext;
+std::string songTitleWithPrefix;
 
 static int loadSong(const char* path)
 {
-	int err = organya_context_load_song_file(&ctx, path);
-	if (err != ORG_RESULT_SUCCESS) {
-		TraceLog(LOG_ERROR, "ORGANYA: Failed to load organya file! (%d)", err);
-		loadedSong = false;
-		return err;
+	std::string ext = GetFileExtension(path);
+
+	if (ext == ".org") {
+		// Initialize organya context if we haven't already
+		if (currentContext->getContextType() != MusicContext::Type::CONTEXT_ORGANYA)
+			currentContext = std::make_unique<OrganyaContext>();
+		int err = currentContext->loadFile(path);
+		if (err != ORG_RESULT_SUCCESS) {
+			loadedSong = false;
+			return 0;
+		}
 	}
 
 	loadedSong = true;
+	currentContext->play();
 
-	organya_context_resume(&ctx);
-	ctxComments = organya_context_get_song_comments(&ctx);
-
-	// For now only check the song title lmao
-	songInfo.title = "♪ " + std::string(ctxComments->title[0] ? ctxComments->title : GetFileNameWithoutExt(path));
-
-	// Create font based on codepoints
-	// Should handle JP characters just fine
+	auto songInfo = currentContext->getSongInfo();
+	songTitleWithPrefix = TextFormat(SONG_DISPLAY_FORMAT, songInfo.title.c_str());
 
 	int codepointCount = 0;
-	int* codepoints = LoadCodepoints(songInfo.title.c_str(), &codepointCount);
+	int* codepoints = LoadCodepoints(songTitleWithPrefix.c_str(), &codepointCount);
 	auto fontMem = b::embed<"resources/unifont.otf">().vec(); // It's probably a waste constantly creating this but fuck it
 	if (IsFontValid(fon))
 		UnloadFont(fon);
 	fon = LoadFontFromMemory(".otf", fontMem.data(), fontMem.size(), 16, codepoints, codepointCount);
 
-	return ORG_RESULT_SUCCESS;
+	return 0;
 }
 
 static void monitorSongDropping()
@@ -92,14 +85,6 @@ static std::string handleFileSelection()
 	return file == NULL ? "" : std::string(file);
 }
 
-static void updateFlags(uint32_t flags)
-{
-	ctx.compat_flags = flags;
-	// Update specific things
-	ctx.org_volume = (flags & ORG_COMPAT_LEGACY_VOLUME) ? 0x7F : 100;
-	ctx.volume_ramp = (flags & ORG_COMPAT_NO_VOLUME_RAMP) ? 1 : (org_uint32)(ctx.sample_rate * 0.004F);
-}
-
 constexpr const char* aboutText = "NorgView\n"
 								  "2026/12/20\n"
 								  "by Ellen32G";
@@ -110,11 +95,42 @@ constexpr const char* creditsText = "raylib\n"
 
 static bool aboutDialogShown = false;
 
+void audio_callback(struct ma_device* device, void* out, const void* in, ma_uint32 len)
+{
+	if (currentContext != nullptr)
+		currentContext->callback(out, len);
+
+	for (unsigned int i = 0; i < ORGANYA_SAMPLE_RATE - len; i++)
+		visualBuffer[i] = visualBuffer[i + len];
+	for (unsigned int i = 0; i < len; i++)
+		visualBuffer[ORGANYA_SAMPLE_RATE - len + i] = ((float*)out)[i];
+}
+
 int main(void)
 {
+	ma_device_config config;
+
 	SetConfigFlags(FLAG_VSYNC_HINT);
 	InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT + SCREEN_HEIGHT_PADDING, "NorgView");
-	InitAudioDevice();
+	// InitAudioDevice();
+
+	currentContext = std::make_unique<MusicContext>();
+
+	// Init miniaudio
+	config = ma_device_config_init(ma_device_type_playback);
+	config.playback.pDeviceID = NULL;
+	config.playback.format = ma_format_f32;
+	config.playback.channels = 2;
+	config.sampleRate = ORGANYA_SAMPLE_RATE;
+	config.dataCallback = audio_callback;
+	config.pUserData = NULL;
+
+	if (ma_device_init(NULL, &config, &device) != MA_SUCCESS) {
+		TraceLog(LOG_FATAL, "MINIAUDIO: Failed to initialize audio device!");
+		return 0;
+	}
+
+	ma_device_start(&device);
 
 	// Init le picture
 	Texture2D pic = { };
@@ -129,45 +145,9 @@ int main(void)
 		UnloadImage(img);
 	}
 
-	// Set up audio stream that will serve as our organya player
-	AudioStream org = LoadAudioStream(ORGANYA_SAMPLE_RATE, 32, 2);
-	PlayAudioStream(org);
-
-	SetAudioStreamCallback(org, organya_callback);
-
-	// Set up organya player itself
-	if (organya_context_init_ex(&ctx, ORG_COMPAT_LEGACY_PAUSING) != ORG_RESULT_SUCCESS) {
-		TraceLog(LOG_FATAL, "ORGANYA: Could not initialize organya player!");
-		return 0;
-	}
-
-	organya_context_set_sample_rate(&ctx, ORGANYA_SAMPLE_RATE);
-	organya_context_set_interpolation(&ctx, ORG_INTERPOLATION_CUBIC);
-	organya_context_set_volume(&ctx, 1.0);
-	ctxComments = &ctx.song.comments;
-
-	int err = 0;
-	std::string soundbankPath = GetApplicationDirectory() + std::string("default.wdb");
-	if (FileExists(soundbankPath.c_str())) {
-		err = organya_context_load_soundbank_file(&ctx, soundbankPath.c_str());
-	}
-	if (err != ORG_RESULT_SUCCESS || !FileExists(soundbankPath.c_str())) {
-		auto soundbank = b::embed<"resources/default.wdb">().vec();
-		err = organya_context_read_soundbank(&ctx, (const org_uint8*)soundbank.data(), soundbank.size());
-	}
-
-	if (err != ORG_RESULT_SUCCESS) {
-		TraceLog(LOG_FATAL, "ORGANYA: Could not initialize the default soundfont!");
-		organya_context_deinit(&ctx);
-		return 0;
-	}
-
 	rlImGuiSetup(true);
 	ImGui::GetIO().IniFilename = NULL;
 
-	// SetTargetFPS(60);
-
-	TraceLog(LOG_INFO, "ORGANYA: Successfully initialized");
 	while (!WindowShouldClose()) {
 		monitorSongDropping();
 
@@ -195,9 +175,9 @@ int main(void)
 
 		EndBlendMode();
 
-		if (IsFontValid(fon) && !songInfo.title.empty()) {
-			DrawTextEx(fon, songInfo.title.c_str(), { 10 + 1, SCREEN_HEIGHT_PADDING + 10 + 1 }, 16, 0, BLUE);
-			DrawTextEx(fon, songInfo.title.c_str(), { 10, SCREEN_HEIGHT_PADDING + 10 }, 16, 0, BLACK);
+		if (IsFontValid(fon) && !songTitleWithPrefix.empty()) {
+			DrawTextEx(fon, songTitleWithPrefix.c_str(), { 10 + 1, SCREEN_HEIGHT_PADDING + 10 + 1 }, 16, 0, BLUE);
+			DrawTextEx(fon, songTitleWithPrefix.c_str(), { 10, SCREEN_HEIGHT_PADDING + 10 }, 16, 0, BLACK);
 		}
 
 		rlImGuiBegin();
@@ -209,32 +189,14 @@ int main(void)
 			}
 			if (loadedSong) {
 				if (ImGui::MenuItem("Rewind")) {
-					organya_context_seek(&ctx, 0.0);
+					currentContext->seek(0.0);
 				}
 				if (ImGui::MenuItem("Play")) {
-					organya_context_resume(&ctx);
+					currentContext->play();
 				}
 				if (ImGui::MenuItem("Pause")) {
-					organya_context_pause(&ctx);
+					currentContext->pause();
 				}
-				// if (ImGui::BeginMenu("Flags")) {
-				// 	if (ImGui::BeginMenu("Tuning")) {
-				// 		if (ImGui::MenuItem("Default")) {
-				// 			updateFlags(ctx.compat_flags & ~(ORG_COMPAT_1_X_TUNING | ORG_COMPAT_2_X_TUNING));
-				// 		}
-				// 		if (ImGui::MenuItem("OrgMaker v1.x")) {
-				// 			updateFlags((ctx.compat_flags | (ORG_COMPAT_1_X_TUNING)) & ~ORG_COMPAT_2_X_TUNING);
-				// 		}
-				// 		if (ImGui::MenuItem("OrgMaker v2.x")) {
-				// 			updateFlags((ctx.compat_flags | (ORG_COMPAT_2_X_TUNING)) & ~ORG_COMPAT_1_X_TUNING);
-				// 		}
-				// 		ImGui::EndMenu();
-				// 	}
-				// 	if (ImGui::MenuItem("CS Percussion", NULL, (ctx.compat_flags & ORG_COMPAT_CS_PERCUSSION))) {
-				// 		updateFlags(ctx.compat_flags ^ ORG_COMPAT_CS_PERCUSSION);
-				// 	}
-				// 	ImGui::EndMenu();
-				// }
 			}
 			if (ImGui::MenuItem("About")) {
 				aboutDialogShown = true;
@@ -263,12 +225,11 @@ int main(void)
 	}
 
 	rlImGuiShutdown();
-	organya_context_deinit(&ctx);
 	if (IsFontValid(fon))
 		UnloadFont(fon);
-	UnloadAudioStream(org);
 	UnloadTexture(pic);
-	CloseAudioDevice();
+	// CloseAudioDevice();
+	ma_device_uninit(&device);
 	CloseWindow();
 
 	return 0;
