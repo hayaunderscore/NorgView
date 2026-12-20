@@ -4,6 +4,8 @@
 #include "formats/context.hpp"
 #include "formats/organya.hpp"
 #include "formats/piyopiyo.hpp"
+#include "formats/pxtone.hpp"
+#include "pxtnError.h"
 #include "thirdparty/imgui/imgui.h"
 #include "thirdparty/imgui/rlImGui.h"
 
@@ -39,23 +41,34 @@ static int loadSong(const char* path)
 {
 	std::string ext = GetFileExtension(path);
 
+	// Initialize any contexts we need atm
 	if (ext == ".org") {
-		// Initialize organya context if we haven't already
 		if (currentContext->getContextType() != MusicContext::Type::CONTEXT_ORGANYA)
-			currentContext = std::make_unique<OrganyaContext>();
+			currentContext.reset(new OrganyaContext());
 		int err = currentContext->loadFile(path);
 		if (err != ORG_RESULT_SUCCESS) {
 			loadedSong = false;
-			return 0;
+			return 1;
 		}
 	} else if (ext == ".pmd") {
 		if (currentContext->getContextType() != MusicContext::Type::CONTEXT_PIYOPIYO)
-			currentContext = std::make_unique<PiyoPiyoContext>();
+			currentContext.reset(new PiyoPiyoContext());
 		int err = currentContext->loadFile(path);
 		if (err != 0) {
 			loadedSong = false;
-			return 0;
+			return 1;
 		}
+	} else if (ext == ".ptcop") {
+		if (currentContext->getContextType() != MusicContext::Type::CONTEXT_PXTONE)
+			currentContext.reset(new PxtnContext());
+		int err = currentContext->loadFile(path);
+		if (err != pxtnOK) {
+			loadedSong = false;
+			return 1;
+		}
+	} else {
+		TraceLog(LOG_ERROR, "Invalid file!");
+		return 1;
 	}
 
 	loadedSong = true;
@@ -89,8 +102,8 @@ static bool isInFileSelection;
 
 static std::string handleFileSelection()
 {
-	char const* filters[2] = { "*.org", "*.pmd" };
-	const char* file = tinyfd_openFileDialog("Load Pixel Music File", GetApplicationDirectory(), 2, filters, "Pixel Music File", 0);
+	char const* filters[] = { "*.org", "*.pmd", "*.ptcop" };
+	const char* file = tinyfd_openFileDialog("Load Pixel Music File", GetApplicationDirectory(), 3, filters, "Pixel Music File", 0);
 	return file == NULL ? "" : std::string(file);
 }
 

@@ -1,0 +1,151 @@
+#include "pxtone.hpp"
+#include "formats/context.hpp"
+#include "pxtnError.h"
+#include "pxtnService.h"
+
+#include <raylib.h>
+#include <stdio.h>
+
+static bool _pxtn_r(void* user, void* p_dst, int32_t size, int32_t num)
+{
+	int i = fread(p_dst, size, num, (FILE*)user);
+	if (i < num) {
+		return false;
+	}
+	return true;
+}
+
+static bool _pxtn_w(void* user, const void* p_dst, int32_t size, int32_t num)
+{
+	int i = fwrite(p_dst, size, num, (FILE*)user);
+	if (i < num) {
+		return false;
+	}
+	return true;
+}
+
+static bool _pxtn_s(void* user, int32_t mode, int32_t size)
+{
+	if (fseek((FILE*)user, size, mode) < 0) {
+		return false;
+	}
+	return true;
+}
+
+static bool _pxtn_p(void* user, int32_t* p_pos)
+{
+	int i = ftell((FILE*)user);
+	if (i < 0) {
+		return false;
+	}
+	*p_pos = i;
+	return true;
+}
+
+PxtnContext::PxtnContext()
+{
+	contextType = CONTEXT_PXTONE;
+
+	int ret = 0;
+	pxtn = new pxtnService(_pxtn_r, _pxtn_w, _pxtn_s, _pxtn_p);
+
+	ret = pxtn->init();
+	if (ret != pxtnOK) {
+		TraceLog(LOG_FATAL, "PXTONE: Could not initialize pxtone context!");
+		delete pxtn;
+		return;
+	}
+
+	if (!pxtn->set_destination_quality(2, 44100)) {
+		TraceLog(LOG_FATAL, "PXTONE: Could not set destination quality!");
+		delete pxtn;
+		return;
+	}
+
+	TraceLog(LOG_INFO, "PXTONE: Successfully initialized pxtone");
+}
+
+PxtnContext::~PxtnContext()
+{
+	if (!pxtn)
+		return;
+	pxtn->evels->Release();
+	delete pxtn;
+}
+
+void PxtnContext::seek(float time)
+{
+	// Oddly, the pxtone library lacks a way to easily seek into a position...
+	pxtnVOMITPREPARATION prep { };
+	prep.flags |= pxtnVOMITPREPFLAG_loop;
+	prep.start_pos_float = time;
+	prep.master_volume = 1.0f;
+
+	if (!pxtn->moo_preparation(&prep)) {
+		TraceLog(LOG_ERROR, "PXTONE: Could not initialize moo");
+	}
+	pxtnPlaying = true;
+}
+
+void PxtnContext::pause()
+{
+	pxtnPlaying = false;
+}
+
+void PxtnContext::play()
+{
+	pxtnPlaying = true;
+}
+
+void PxtnContext::callback(void* samples, uint32_t len)
+{
+	// This is such a stupid way of handling audio callbacks Pixel
+	const int bytes = len * 2 * sizeof(int16_t);
+
+	if (!pxtnPlaying) {
+		memset(samples, 0, bytes);
+		return;
+	}
+
+	if (!pxtn->Moo(samples, bytes))
+		pxtnPlaying = false;
+}
+
+int PxtnContext::loadFile(const char* path)
+{
+	int ret = 0;
+
+	FILE* f = fopen(path, "rb");
+	if (!f) {
+		TraceLog(LOG_ERROR, "PXTONE: Failed to open pxtone file! [%s]", path);
+		return 1;
+	}
+
+	ret = pxtn->read(f);
+	if (ret != pxtnOK) {
+		TraceLog(LOG_ERROR, "PXTONE: Failed to decode pxtone file! [%s]", path);
+		return 1;
+	}
+
+	ret = pxtn->tones_ready();
+	if (ret != pxtnOK) {
+		TraceLog(LOG_ERROR, "PXTONE: Failed to setup tones!");
+		return 1;
+	}
+
+	pxtn->moo_get_total_sample();
+
+	fclose(f);
+	seek(0.0); // Actually initializes the moo
+
+	if (pxtn->text->is_name_buf()) {
+		int size = 0;
+		const char* buf = pxtn->text->get_name_buf(&size);
+		songInfo.title = std::string(buf, size);
+	} else {
+		songInfo.title = GetFileNameWithoutExt(path);
+	}
+
+	TraceLog(LOG_INFO, "PXTONE: Successfully loaded file [%s]", path);
+	return 0;
+}

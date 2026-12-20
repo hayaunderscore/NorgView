@@ -43,6 +43,7 @@ OrganyaContext::OrganyaContext()
 OrganyaContext::~OrganyaContext()
 {
 	organya_context_deinit(&context);
+	TraceLog(LOG_INFO, "ORGANYA: Successfully deinitialized");
 }
 
 void OrganyaContext::seek(float time)

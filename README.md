@@ -2,6 +2,6 @@
 
 Pretty basic cross platform OrgView clone.
 
-Supports Organya (Cave Story) and PiyoPiyo (Ikachan) sound formats.
+Supports Organya (Cave Story), PiyoPiyo (Ikachan) and PxTone (Kero Blaster) sound formats.
 
 ![NorgView interface](readme/norgview.png)

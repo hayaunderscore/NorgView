@@ -216,7 +216,7 @@ int PiyoPiyoContext::loadFile(const char* path)
 {
 	FILE* f = fopen(path, "rb");
 	if (!f) {
-		TraceLog(LOG_ERROR, "PIYOPIYO: Failed to open PiyoPiyo audio file! (Could not open)");
+		TraceLog(LOG_ERROR, "PIYOPIYO: Failed to open PiyoPiyo file! [%s]", path);
 		return 1;
 	}
 
@@ -225,7 +225,8 @@ int PiyoPiyoContext::loadFile(const char* path)
 	});
 
 	if (!loaded) {
-		TraceLog(LOG_ERROR, "PIYOPIYO: Failed to open PiyoPiyo audio file! (Decoding error)");
+		TraceLog(LOG_ERROR, "PIYOPIYO: Failed to decode PiyoPiyo file! [%s], path");
+		fclose(f);
 		return 1;
 	}
 
@@ -233,6 +234,7 @@ int PiyoPiyoContext::loadFile(const char* path)
 	songInfo.title = GetFileNameWithoutExt(path);
 	seek(0.0);
 
+	fclose(f); // Somehow forgot to close this... oops
 	return 0;
 }
 

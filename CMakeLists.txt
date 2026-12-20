@@ -5,6 +5,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5) # Fuck you
 
 project(norgview VERSION "1.0" LANGUAGES C CXX)
 
@@ -15,6 +16,8 @@ CPMAddPackage(
 )
 # battery-embed
 CPMAddPackage("gh:batterycenter/embed@1.2.19")
+# pxtone
+add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/src/thirdparty/pxtone/")
 
 file(GLOB_RECURSE PROJECT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/*.c") # Define PROJECT_SOURCES as a list of all source files
 set(PROJECT_INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src/") # Define PROJECT_INCLUDE to be the path to the include directory of the project
@@ -24,7 +27,7 @@ add_compile_definitions(NO_FONT_AWESOME) # Please shut the fuck up
 add_executable(${PROJECT_NAME})
 target_sources(${PROJECT_NAME} PRIVATE ${PROJECT_SOURCES})
 target_include_directories(${PROJECT_NAME} PRIVATE ${PROJECT_INCLUDE})
-target_link_libraries(${PROJECT_NAME} PRIVATE raylib)
+target_link_libraries(${PROJECT_NAME} PRIVATE raylib libpxtone_static)
 
 b_embed(${PROJECT_NAME} resources/default.wdb)
 b_embed(${PROJECT_NAME} resources/unifont.otf)
