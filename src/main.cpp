@@ -3,6 +3,7 @@
 
 #include "formats/context.hpp"
 #include "formats/organya.hpp"
+#include "formats/piyopiyo.hpp"
 #include "thirdparty/imgui/imgui.h"
 #include "thirdparty/imgui/rlImGui.h"
 
@@ -19,7 +20,7 @@
 #define SCREEN_HEIGHT_PADDING			19 // The menu bar is about 19 pixels, soo
 
 #define ORGANYA_SAMPLE_RATE				44100
-#define ORGANYA_VISUALIZER_MILLISECONDS 100
+#define ORGANYA_VISUALIZER_MILLISECONDS 50
 #define ORGANYA_VISUALIZER_AMPLITUDE	100
 
 #define SONG_DISPLAY_FORMAT				"♪ %s"
@@ -44,6 +45,14 @@ static int loadSong(const char* path)
 			currentContext = std::make_unique<OrganyaContext>();
 		int err = currentContext->loadFile(path);
 		if (err != ORG_RESULT_SUCCESS) {
+			loadedSong = false;
+			return 0;
+		}
+	} else if (ext == ".pmd") {
+		if (currentContext->getContextType() != MusicContext::Type::CONTEXT_PIYOPIYO)
+			currentContext = std::make_unique<PiyoPiyoContext>();
+		int err = currentContext->loadFile(path);
+		if (err != 0) {
 			loadedSong = false;
 			return 0;
 		}
@@ -80,8 +89,8 @@ static bool isInFileSelection;
 
 static std::string handleFileSelection()
 {
-	char const* filters[2] = { "*.org" };
-	const char* file = tinyfd_openFileDialog("Load Organya File", GetApplicationDirectory(), 1, filters, "Organya File", 0);
+	char const* filters[2] = { "*.org", "*.pmd" };
+	const char* file = tinyfd_openFileDialog("Load Pixel Music File", GetApplicationDirectory(), 2, filters, "Pixel Music File", 0);
 	return file == NULL ? "" : std::string(file);
 }
 
@@ -89,6 +98,7 @@ constexpr const char* aboutText = "NorgView\n"
 								  "2026/12/20\n"
 								  "by Ellen32G";
 constexpr const char* creditsText = "raylib\n"
+									"miniaudio\n"
 									"ImGui\n"
 									"tinyfiledialogs\n"
 									"organya.h";
@@ -103,7 +113,7 @@ void audio_callback(struct ma_device* device, void* out, const void* in, ma_uint
 	for (unsigned int i = 0; i < ORGANYA_SAMPLE_RATE - len; i++)
 		visualBuffer[i] = visualBuffer[i + len];
 	for (unsigned int i = 0; i < len; i++)
-		visualBuffer[ORGANYA_SAMPLE_RATE - len + i] = ((float*)out)[i];
+		visualBuffer[ORGANYA_SAMPLE_RATE - len + i] = (((short*)out)[i]) / 32767.0;
 }
 
 int main(void)
@@ -119,7 +129,7 @@ int main(void)
 	// Init miniaudio
 	config = ma_device_config_init(ma_device_type_playback);
 	config.playback.pDeviceID = NULL;
-	config.playback.format = ma_format_f32;
+	config.playback.format = ma_format_s16;
 	config.playback.channels = 2;
 	config.sampleRate = ORGANYA_SAMPLE_RATE;
 	config.dataCallback = audio_callback;

@@ -30,6 +30,14 @@ b_embed(${PROJECT_NAME} resources/default.wdb)
 b_embed(${PROJECT_NAME} resources/unifont.otf)
 b_embed(${PROJECT_NAME} resources/background.png)
 
+# PiyoPiyo samples
+b_embed(${PROJECT_NAME} resources/piyopiyo/BASS1.wav)
+b_embed(${PROJECT_NAME} resources/piyopiyo/BASS2.wav)
+b_embed(${PROJECT_NAME} resources/piyopiyo/HAT1.wav)
+b_embed(${PROJECT_NAME} resources/piyopiyo/HAT2.wav)
+b_embed(${PROJECT_NAME} resources/piyopiyo/SNARE1.wav)
+b_embed(${PROJECT_NAME} resources/piyopiyo/SYMBAL1.wav)
+
 # Checks if OSX and links appropriate frameworks (Only required on MacOS)
 if (APPLE)
     target_link_libraries(${PROJECT_NAME} "-framework IOKit")

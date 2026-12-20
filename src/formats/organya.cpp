@@ -18,6 +18,7 @@ OrganyaContext::OrganyaContext()
 
 	organya_context_set_sample_rate(&context, ORGANYA_SAMPLE_RATE);
 	organya_context_set_interpolation(&context, ORG_INTERPOLATION_CUBIC);
+	organya_context_set_output_format(&context, ORG_OUTPUT_FORMAT_S16, true);
 	organya_context_set_volume(&context, 1.0);
 
 	int err = 0;
@@ -73,5 +74,5 @@ int OrganyaContext::loadFile(const char* path)
 
 void OrganyaContext::callback(void* samples, uint32_t len)
 {
-	organya_context_generate_samples(&context, (float*)samples, len);
+	organya_context_generate_samples(&context, (short*)samples, len);
 }
