@@ -23,6 +23,8 @@ public:
 	virtual void pause(void) { }
 	virtual void callback(void* samples, uint32_t len) { }
 	virtual int loadFile(const char* path) { return 0; }
+	virtual float getCurrentTime() { return 0; }
+	virtual float getSongDuration() { return 0; }
 
 	Type getContextType() const { return contextType; }
 	Info getSongInfo() const { return songInfo; }

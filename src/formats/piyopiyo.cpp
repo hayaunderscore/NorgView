@@ -286,3 +286,13 @@ void PiyoPiyoContext::play()
 {
 	paused = false;
 }
+
+float PiyoPiyoContext::getCurrentTime()
+{
+	return notePtr * millisPerTick;
+}
+
+float PiyoPiyoContext::getSongDuration()
+{
+	return endTick * millisPerTick;
+}

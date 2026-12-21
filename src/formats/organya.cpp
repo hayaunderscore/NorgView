@@ -1,4 +1,5 @@
 #include "organya.hpp"
+#include "../thirdparty/organya.h"
 #include "formats/context.hpp"
 #include <battery/embed.hpp>
 #include <raylib.h>
@@ -76,4 +77,14 @@ int OrganyaContext::loadFile(const char* path)
 void OrganyaContext::callback(void* samples, uint32_t len)
 {
 	organya_context_generate_samples(&context, (short*)samples, len);
+}
+
+float OrganyaContext::getCurrentTime()
+{
+	return (float)context.position;
+}
+
+float OrganyaContext::getSongDuration()
+{
+	return (float)context.song.repeat_end;
 }

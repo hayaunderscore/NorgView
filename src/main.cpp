@@ -18,6 +18,7 @@
 #include <battery/embed.hpp>
 #include <memory>
 #include <raylib.h>
+#include <raymath.h>
 
 #define SCREEN_WIDTH					320
 #define SCREEN_HEIGHT					240
@@ -32,6 +33,8 @@
 
 #define SONG_DISPLAY_FORMAT				"♪ %s"
 #define WINDOW_TITLE					"NorgView"
+
+#define PROGRESS_BAR_HEIGHT				5
 
 static ma_device device;
 
@@ -220,6 +223,19 @@ int main(void)
 			}
 		}
 
+		// Determine seek positions n such
+		Rectangle musicPosRect = { 0, SCREEN_HEIGHT_PADDING + SCREEN_HEIGHT - PROGRESS_BAR_HEIGHT, SCREEN_WIDTH, PROGRESS_BAR_HEIGHT };
+		if (currentContext && currentContext->getSongDuration() > 0) {
+			if (CheckCollisionPointRec(GetMousePosition(), musicPosRect) && IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+				// seek to probable position
+				float position = musicPosRect.x + GetMouseX();
+				position = Clamp(position, musicPosRect.x, musicPosRect.width) / musicPosRect.width;
+				position *= currentContext->getSongDuration();
+				TraceLog(LOG_INFO, "%f", position);
+				currentContext->seek(position);
+			}
+		}
+
 		BeginDrawing();
 
 		ClearBackground(RAYWHITE);
@@ -250,6 +266,12 @@ int main(void)
 			pts[n++] = { (float)c, centerY - high * ORGANYA_VISUALIZER_AMPLITUDE };
 		}
 		DrawLineStrip(pts, n, BLUE);
+
+		if (currentContext && currentContext->getSongDuration() > 0) {
+			int progress = (currentContext->getCurrentTime() / currentContext->getSongDuration()) * SCREEN_WIDTH;
+			musicPosRect.width = progress;
+			DrawRectangleRec(musicPosRect, BLUE);
+		}
 
 		EndBlendMode();
 

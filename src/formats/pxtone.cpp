@@ -79,7 +79,11 @@ void PxtnContext::seek(float time)
 	// Oddly, the pxtone library lacks a way to easily seek into a position...
 	pxtnVOMITPREPARATION prep { };
 	prep.flags |= pxtnVOMITPREPFLAG_loop;
-	prep.start_pos_float = time;
+	prep.start_pos_sample = 0.0;
+	if (time > 0.0) {
+		float clockRate = (float)(60.0f * (double)44100 / ((double)pxtn->master->get_beat_tempo() * (double)pxtn->master->get_beat_clock()));
+		prep.start_pos_sample = time * clockRate;
+	}
 	prep.master_volume = 1.0f;
 
 	if (!pxtn->moo_preparation(&prep)) {
@@ -151,4 +155,14 @@ int PxtnContext::loadFile(const char* path)
 
 	TraceLog(LOG_INFO, "PXTONE: Successfully loaded file [%s]", path);
 	return 0;
+}
+
+float PxtnContext::getCurrentTime()
+{
+	return pxtn->moo_get_now_clock();
+}
+
+float PxtnContext::getSongDuration()
+{
+	return pxtn->moo_get_end_clock();
 }
