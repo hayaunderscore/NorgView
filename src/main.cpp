@@ -14,6 +14,7 @@
 #include "thirdparty/organya.h"
 #include "thirdparty/tinyfiledialogs.h"
 
+#include "timestamp.h"
 #include <battery/embed.hpp>
 #include <memory>
 #include <raylib.h>
@@ -114,8 +115,7 @@ static std::string handleFileSelection()
 	return file == NULL ? "" : std::string(file);
 }
 
-constexpr const char* aboutText = "NorgView\n"
-								  "2026/12/20\n"
+constexpr const char* aboutText = "NorgView\n" BUILD_DATE "\n"
 								  "by Ellen32G";
 constexpr const char* creditsText = "raylib\n"
 									"miniaudio\n"

@@ -24,11 +24,25 @@ list(FILTER PROJECT_SOURCES EXCLUDE REGEX "${CMAKE_CURRENT_LIST_DIR}/src/thirdpa
 set(PROJECT_INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src/") # Define PROJECT_INCLUDE to be the path to the include directory of the project
 
 add_compile_definitions(NO_FONT_AWESOME) # Please shut the fuck up
+add_compile_definitions(TIMESTAMP="${TIMESTAMP}")
 
 add_executable(${PROJECT_NAME})
 target_sources(${PROJECT_NAME} PRIVATE ${PROJECT_SOURCES})
 target_include_directories(${PROJECT_NAME} PRIVATE ${PROJECT_INCLUDE})
 target_link_libraries(${PROJECT_NAME} PRIVATE raylib libpxtone_static)
+
+set(TIMESTAMP_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/timestamp.h")
+
+add_custom_target(update_timestamp ALL
+    COMMAND ${CMAKE_COMMAND}
+        -D "OUTPUT_FILE=${TIMESTAMP_HEADER}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/timestamp.cmake"
+    BYPRODUCTS "${TIMESTAMP_HEADER}"
+    COMMENT "Updating build timestamp"
+)
+
+add_dependencies(${PROJECT_NAME} update_timestamp)
+target_include_directories(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/")
 
 b_embed(${PROJECT_NAME} resources/default.wdb)
 b_embed(${PROJECT_NAME} resources/unifont.otf)
