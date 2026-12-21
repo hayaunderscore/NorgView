@@ -1,4 +1,5 @@
 #include <chrono>
+#include <cstdint>
 #include <future>
 
 #include "formats/context.hpp"
@@ -25,11 +26,14 @@
 #define ORGANYA_VISUALIZER_MILLISECONDS 50
 #define ORGANYA_VISUALIZER_AMPLITUDE	100
 
+#define ORGANYA_VIEW_SIZE				2048
+#define ORGANYA_DRAW_SIZE				1024
+
 #define SONG_DISPLAY_FORMAT				"♪ %s"
 
 static ma_device device;
 
-static float visualBuffer[ORGANYA_SAMPLE_RATE] = { 0 };
+static float visualBuffer[ORGANYA_VIEW_SIZE] = { 0 };
 static bool loadedSong = false;
 
 static Font fon;
@@ -117,16 +121,20 @@ constexpr const char* creditsText = "raylib\n"
 									"organya.h";
 
 static bool aboutDialogShown = false;
+static float s16tof32 = 1.0 / 32767.0;
+static volatile uint64_t write = 0;
 
-void audio_callback(struct ma_device* device, void* out, const void* in, ma_uint32 len)
+static void audio_callback(struct ma_device* device, void* out, const void* in, ma_uint32 len)
 {
 	if (currentContext != nullptr)
 		currentContext->callback(out, len);
 
-	for (unsigned int i = 0; i < ORGANYA_SAMPLE_RATE - len; i++)
-		visualBuffer[i] = visualBuffer[i + len];
-	for (unsigned int i = 0; i < len; i++)
-		visualBuffer[ORGANYA_SAMPLE_RATE - len + i] = (((short*)out)[i]) / 32767.0;
+	short* samples = (short*)out;
+	for (size_t i = 0; i < len; i++) {
+		float mono = 0.5f * ((samples[i * 2] * s16tof32) + (samples[i * 2 + 1] * s16tof32));
+		visualBuffer[write & (ORGANYA_VIEW_SIZE - 1)] = mono;
+		write += 1;
+	}
 }
 
 int main(void)
@@ -171,6 +179,10 @@ int main(void)
 	rlImGuiSetup(true);
 	ImGui::GetIO().IniFilename = NULL;
 
+	SetTargetFPS(60);
+
+	float view[ORGANYA_DRAW_SIZE];
+
 	while (!WindowShouldClose()) {
 		monitorSongDropping();
 
@@ -181,6 +193,22 @@ int main(void)
 			isInFileSelection = false;
 		}
 
+		uint64_t end = write;
+		uint64_t start = end - ORGANYA_DRAW_SIZE * 2;
+
+		// stabilize the display
+		uint64_t trig = start;
+		for (size_t i = start; i < end - ORGANYA_DRAW_SIZE; i++) {
+			float a = visualBuffer[i & (ORGANYA_VIEW_SIZE - 1)];
+			float b = visualBuffer[(i + 1) & (ORGANYA_VIEW_SIZE - 1)];
+			if (a <= 0.0f && b > 0.0f) {
+				trig = i;
+				break;
+			}
+		}
+		for (size_t i = 0; i < ORGANYA_DRAW_SIZE; i++)
+			view[i] = visualBuffer[(trig + i) & (ORGANYA_VIEW_SIZE - 1)];
+
 		BeginDrawing();
 
 		ClearBackground(RAYWHITE);
@@ -189,10 +217,10 @@ int main(void)
 
 		BeginBlendMode(BLEND_SUBTRACT_COLORS);
 
-		for (int i = 0; i < SCREEN_WIDTH - 1; i++) {
+		for (size_t i = 0; i < ORGANYA_DRAW_SIZE - 1; i++) {
 			float centerY = SCREEN_HEIGHT / 2.0 + SCREEN_HEIGHT_PADDING;
-			Vector2 startPos = { (float)i, centerY - ORGANYA_VISUALIZER_AMPLITUDE * visualBuffer[ORGANYA_SAMPLE_RATE - ORGANYA_SAMPLE_RATE / ORGANYA_VISUALIZER_MILLISECONDS + i * ORGANYA_SAMPLE_RATE / ORGANYA_VISUALIZER_MILLISECONDS / SCREEN_WIDTH] };
-			Vector2 endPos = { (float)(i + 1), centerY - ORGANYA_VISUALIZER_AMPLITUDE * visualBuffer[ORGANYA_SAMPLE_RATE - ORGANYA_SAMPLE_RATE / ORGANYA_VISUALIZER_MILLISECONDS + (i + 1) * ORGANYA_SAMPLE_RATE / ORGANYA_VISUALIZER_MILLISECONDS / SCREEN_WIDTH] };
+			Vector2 startPos = { (float)i * SCREEN_WIDTH / ORGANYA_DRAW_SIZE, centerY - view[i] * ORGANYA_VISUALIZER_AMPLITUDE };
+			Vector2 endPos = { (float)(i + 1) * SCREEN_WIDTH / ORGANYA_DRAW_SIZE, centerY - view[i + 1] * ORGANYA_VISUALIZER_AMPLITUDE };
 			DrawLineEx(startPos, endPos, 2.0, BLUE);
 		}
 
