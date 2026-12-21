@@ -144,7 +144,7 @@ int main(void)
 {
 	ma_device_config config;
 
-	SetConfigFlags(FLAG_VSYNC_HINT);
+	// SetConfigFlags(FLAG_VSYNC_HINT);
 	InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT + SCREEN_HEIGHT_PADDING, WINDOW_TITLE);
 	// InitAudioDevice();
 
@@ -196,12 +196,13 @@ int main(void)
 			isInFileSelection = false;
 		}
 
+		const uint64_t slack = ORGANYA_DRAW_SIZE / 2;
 		uint64_t end = write;
-		uint64_t start = end - ORGANYA_DRAW_SIZE * 2;
+		uint64_t start = end - ORGANYA_DRAW_SIZE - slack;
 
 		// stabilize the display
 		uint64_t trig = start;
-		for (size_t i = start; i < end - ORGANYA_DRAW_SIZE; i++) {
+		for (size_t i = start; i < end - slack; i++) {
 			float a = visualBuffer[i & (ORGANYA_VIEW_SIZE - 1)];
 			float b = visualBuffer[(i + 1) & (ORGANYA_VIEW_SIZE - 1)];
 			if (a <= 0.0f && b > 0.0f) {
@@ -209,8 +210,6 @@ int main(void)
 				break;
 			}
 		}
-		for (size_t i = 0; i < ORGANYA_DRAW_SIZE; i++)
-			view[i] = visualBuffer[(trig + i) & (ORGANYA_VIEW_SIZE - 1)];
 
 		BeginDrawing();
 
@@ -220,12 +219,28 @@ int main(void)
 
 		BeginBlendMode(BLEND_SUBTRACT_COLORS);
 
-		for (size_t i = 0; i < ORGANYA_DRAW_SIZE - 1; i++) {
-			float centerY = SCREEN_HEIGHT / 2.0 + SCREEN_HEIGHT_PADDING;
-			Vector2 startPos = { (float)i * SCREEN_WIDTH / ORGANYA_DRAW_SIZE, centerY - view[i] * ORGANYA_VISUALIZER_AMPLITUDE };
-			Vector2 endPos = { (float)(i + 1) * SCREEN_WIDTH / ORGANYA_DRAW_SIZE, centerY - view[i + 1] * ORGANYA_VISUALIZER_AMPLITUDE };
-			DrawLineEx(startPos, endPos, 2.0, BLUE);
+		int cols = SCREEN_WIDTH;
+		static Vector2 pts[SCREEN_WIDTH * 2 + 1];
+		int n = 0;
+		const float centerY = SCREEN_HEIGHT / 2.0 + SCREEN_HEIGHT_PADDING;
+
+		for (size_t c = 0; c < cols; c++) {
+			uint64_t a = trig + (c * ORGANYA_DRAW_SIZE / cols);
+			uint64_t b = trig + ((c + 1) * ORGANYA_DRAW_SIZE / cols);
+			if (b == a)
+				b = a + 1;
+			float low = 1e9f, high = -1e9f;
+			for (size_t i = a; i < b; i++) {
+				float v = visualBuffer[i & (ORGANYA_VIEW_SIZE - 1)];
+				if (v < low)
+					low = v;
+				if (v > high)
+					high = v;
+			}
+			pts[n++] = { (float)c, centerY - low * ORGANYA_VISUALIZER_AMPLITUDE };
+			pts[n++] = { (float)c, centerY - high * ORGANYA_VISUALIZER_AMPLITUDE };
 		}
+		DrawLineStrip(pts, n, BLUE);
 
 		EndBlendMode();
 
