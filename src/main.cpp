@@ -30,6 +30,7 @@
 #define ORGANYA_DRAW_SIZE				1024
 
 #define SONG_DISPLAY_FORMAT				"♪ %s"
+#define WINDOW_TITLE					"NorgView"
 
 static ma_device device;
 
@@ -88,6 +89,8 @@ static int loadSong(const char* path)
 		UnloadFont(fon);
 	fon = LoadFontFromMemory(".otf", fontMem.data(), fontMem.size(), 16, codepoints, codepointCount);
 
+	SetWindowTitle((WINDOW_TITLE + std::string(" - ") + songInfo.title).c_str());
+
 	return 0;
 }
 
@@ -142,7 +145,7 @@ int main(void)
 	ma_device_config config;
 
 	SetConfigFlags(FLAG_VSYNC_HINT);
-	InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT + SCREEN_HEIGHT_PADDING, "NorgView");
+	InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT + SCREEN_HEIGHT_PADDING, WINDOW_TITLE);
 	// InitAudioDevice();
 
 	currentContext = std::make_unique<MusicContext>();
