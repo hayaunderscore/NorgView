@@ -107,11 +107,14 @@ static void monitorSongDropping()
 
 static std::future<std::string> fileSelectionFuture;
 static bool isInFileSelection;
+static std::string lastDirectory;
 
 static std::string handleFileSelection()
 {
 	char const* filters[] = { "*.org", "*.pmd", "*.ptcop" };
-	const char* file = tinyfd_openFileDialog("Load Pixel Music File", GetApplicationDirectory(), 3, filters, "Pixel Music File", 0);
+	const char* file = tinyfd_openFileDialog("Load Pixel Music File", lastDirectory.c_str(), 3, filters, "Pixel Music File", 0);
+	if (file != NULL)
+		lastDirectory = GetDirectoryPath(file);
 	return file == NULL ? "" : std::string(file);
 }
 
@@ -150,6 +153,8 @@ int main(void)
 	auto iconMem = b::embed<"resources/icon.png">().vec();
 	Image icon = LoadImageFromMemory(".png", iconMem.data(), iconMem.size());
 	SetWindowIcon(icon);
+
+	lastDirectory = GetApplicationDirectory();
 	// InitAudioDevice();
 
 	currentContext = std::make_unique<MusicContext>();
