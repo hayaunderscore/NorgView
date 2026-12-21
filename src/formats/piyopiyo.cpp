@@ -130,8 +130,8 @@ constexpr static T clamp(T val, T min, T max)
 					const float s1 = (float)track.waveform[(tpi + octShift) & 0xff];
 					const int s = int(s0 + phf * (s1 - s0)) * envelope;
 
-					samples[i * 2] = clamp(int(samples[i * 2]) + int(s * track.volMix * track.volLeft), -32768, 32767);
-					samples[i * 2 + 1] = clamp(int(samples[i * 2 + 1]) + int(s * track.volMix * track.volRight), -32768, 32767);
+					samples[i * 2] = clamp(int(samples[i * 2]) + int(s * track.volMix * track.volLeft * gain), -32768, 32767);
+					samples[i * 2 + 1] = clamp(int(samples[i * 2 + 1]) + int(s * track.volMix * track.volRight * gain), -32768, 32767);
 				} else {
 					track.fphases[n] += sampPhase;
 					const int ph = int(track.fphases[n]);
@@ -146,14 +146,14 @@ constexpr static T clamp(T val, T min, T max)
 
 					float p = (v0 + phf * (v1 - v0)) * 256 * (((n & 1) != 0) ? track.volMixLow : track.volMix);
 
-					samples[i * 2] = clamp(int(samples[i * 2]) + int(p * track.volLeft), -32768, 32767);
-					samples[i * 2 + 1] = clamp(int(samples[i * 2 + 1]) + int(p * track.volRight), -32768, 32767);
+					samples[i * 2] = clamp(int(samples[i * 2]) + int(p * track.volLeft * gain), -32768, 32767);
+					samples[i * 2 + 1] = clamp(int(samples[i * 2 + 1]) + int(p * track.volRight * gain), -32768, 32767);
 				}
 			}
 		}
 
-		samples[i * 2] *= gain;
-		samples[i * 2 + 1] *= gain;
+		// samples[i * 2] *= gain;
+		// samples[i * 2 + 1] *= gain;
 	}
 }
 
