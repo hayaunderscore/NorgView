@@ -20,6 +20,7 @@ CPMAddPackage("gh:batterycenter/embed@1.2.19")
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/src/thirdparty/pxtone/")
 
 file(GLOB_RECURSE PROJECT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/*.c") # Define PROJECT_SOURCES as a list of all source files
+list(FILTER PROJECT_SOURCES EXCLUDE REGEX "${CMAKE_CURRENT_LIST_DIR}/src/thirdparty/pxtone/") # Do not include pxtone sources, idiot
 set(PROJECT_INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src/") # Define PROJECT_INCLUDE to be the path to the include directory of the project
 
 add_compile_definitions(NO_FONT_AWESOME) # Please shut the fuck up
