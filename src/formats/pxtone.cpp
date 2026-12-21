@@ -114,6 +114,8 @@ void PxtnContext::callback(void* samples, uint32_t len)
 
 int PxtnContext::loadFile(const char* path)
 {
+	pxtnPlaying = false;
+
 	int ret = 0;
 
 	FILE* f = fopen(path, "rb");
