@@ -12,7 +12,7 @@ project(norgview VERSION "1.0" LANGUAGES C CXX)
 # raylib
 CPMAddPackage(
 	URI "gh:raysan5/raylib#6.0"
-	OPTIONS "BUILD_EXAMPLES OFF" "BUILD_GAMES OFF" "GLFW_BUILD_WAYLAND ON"
+	OPTIONS "BUILD_EXAMPLES OFF" "BUILD_GAMES OFF" "GLFW_BUILD_WAYLAND OFF"
 )
 # battery-embed
 CPMAddPackage("gh:batterycenter/embed@1.2.19")
@@ -26,8 +26,11 @@ set(PROJECT_INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src/") # Define PROJECT_INCLUDE t
 add_compile_definitions(NO_FONT_AWESOME) # Please shut the fuck up
 add_compile_definitions(TIMESTAMP="${TIMESTAMP}")
 
-add_executable(${PROJECT_NAME})
+add_executable(${PROJECT_NAME} WIN32)
 target_sources(${PROJECT_NAME} PRIVATE ${PROJECT_SOURCES})
+if (WIN32) # Add app icon
+	target_sources(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/resources/windows/norgview.rc")
+endif()
 target_include_directories(${PROJECT_NAME} PRIVATE ${PROJECT_INCLUDE})
 target_link_libraries(${PROJECT_NAME} PRIVATE raylib libpxtone_static)
 
@@ -44,6 +47,7 @@ add_custom_target(update_timestamp ALL
 add_dependencies(${PROJECT_NAME} update_timestamp)
 target_include_directories(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/")
 
+b_embed(${PROJECT_NAME} resources/icon.png)
 b_embed(${PROJECT_NAME} resources/default.wdb)
 b_embed(${PROJECT_NAME} resources/unifont.otf)
 b_embed(${PROJECT_NAME} resources/background.png)

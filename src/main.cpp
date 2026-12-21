@@ -146,6 +146,10 @@ int main(void)
 
 	// SetConfigFlags(FLAG_VSYNC_HINT);
 	InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT + SCREEN_HEIGHT_PADDING, WINDOW_TITLE);
+
+	auto iconMem = b::embed<"resources/icon.png">().vec();
+	Image icon = LoadImageFromMemory(".png", iconMem.data(), iconMem.size());
+	SetWindowIcon(icon);
 	// InitAudioDevice();
 
 	currentContext = std::make_unique<MusicContext>();
@@ -296,6 +300,7 @@ int main(void)
 	rlImGuiShutdown();
 	if (IsFontValid(fon))
 		UnloadFont(fon);
+	UnloadImage(icon);
 	UnloadTexture(pic);
 	// CloseAudioDevice();
 	ma_device_uninit(&device);

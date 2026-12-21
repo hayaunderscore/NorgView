@@ -66,7 +66,7 @@ int OrganyaContext::loadFile(const char* path)
 	int err = organya_context_load_song_file(&context, path);
 	if (err == ORG_RESULT_SUCCESS) {
 		TraceLog(LOG_INFO, "ORGANYA: Successfully loaded song file %s", path);
-		organya_comments* comments = organya_context_get_song_comments(&context);
+		const organya_comments* comments = organya_context_get_song_comments(&context);
 		songInfo.title = std::string(comments->title[0] ? comments->title : GetFileNameWithoutExt(path));
 		play();
 	}
