@@ -38,6 +38,7 @@ protected:
 	constexpr static int freqTbl[12] = { 1551, 1652, 1747, 1848, 1955, 2074, 2205, 2324, 2461, 2616, 2770, 2938 };
 	// constexpr static int panTbl[8] = {-2560, -1600, -760, -320, 0, 320, 760, 1640};
 	constexpr static int panTbl[8] = { 2560, 1600, 760, 320, 0, -320, -760, -1640 };
+	constexpr static float gain = 0.8;
 
 	unsigned int sampleRate = 44100;
 	// unsigned int sampleRate = 11025;

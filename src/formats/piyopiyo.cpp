@@ -107,7 +107,7 @@ constexpr static T clamp(T val, T min, T max)
 
 		samples[i * 2] = 0;
 		// samples[i * 2 + 1] = 0;
-		samples[i * 2 + 1] = 0;
+		samples[i * 2 + 1] &= 0xf00;
 
 		for (auto& track : tracks) {
 
@@ -151,6 +151,9 @@ constexpr static T clamp(T val, T min, T max)
 				}
 			}
 		}
+
+		samples[i * 2] *= gain;
+		samples[i * 2 + 1] *= gain;
 	}
 }
 
