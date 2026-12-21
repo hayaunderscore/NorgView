@@ -67,6 +67,7 @@ PxtnContext::PxtnContext()
 
 PxtnContext::~PxtnContext()
 {
+	pxtnPlaying = false;
 	if (!pxtn)
 		return;
 	pxtn->evels->Release();
