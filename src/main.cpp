@@ -119,7 +119,7 @@ constexpr const char* aboutText = "NorgView\n" BUILD_DATE "\n"
 								  "by Ellen32G";
 constexpr const char* creditsText = "raylib\n"
 									"miniaudio\n"
-									"ImGui\n"
+									"Dear ImGui\n"
 									"tinyfiledialogs\n"
 									"organya.h";
 
