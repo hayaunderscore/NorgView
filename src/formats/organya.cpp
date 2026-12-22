@@ -88,3 +88,8 @@ float OrganyaContext::getSongDuration()
 {
 	return (float)context.song.repeat_end;
 }
+
+float OrganyaContext::getLoopPoint()
+{
+	return (float)context.song.repeat_start;
+}

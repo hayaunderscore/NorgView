@@ -19,6 +19,7 @@ public:
 
 	float getCurrentTime() override;
 	float getSongDuration() override;
+	float getLoopPoint() override;
 
 	PxtnContext();
 	~PxtnContext() override;

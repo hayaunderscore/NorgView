@@ -25,6 +25,7 @@ public:
 	virtual int loadFile(const char* path) { return 0; }
 	virtual float getCurrentTime() { return 0; }
 	virtual float getSongDuration() { return 0; }
+	virtual float getLoopPoint() { return 0; }
 
 	Type getContextType() const { return contextType; }
 	Info getSongInfo() const { return songInfo; }

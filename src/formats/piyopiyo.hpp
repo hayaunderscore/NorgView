@@ -61,6 +61,7 @@ public:
 
 	float getCurrentTime() override;
 	float getSongDuration() override;
+	float getLoopPoint() override;
 
 	PiyoPiyoContext() { contextType = CONTEXT_PIYOPIYO; }
 	~PiyoPiyoContext() { };

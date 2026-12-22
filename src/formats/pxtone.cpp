@@ -166,3 +166,9 @@ float PxtnContext::getSongDuration()
 {
 	return pxtn->moo_get_end_clock();
 }
+
+float PxtnContext::getLoopPoint()
+{
+	float clockRate = (float)(60.0f * (double)44100 / ((double)pxtn->master->get_beat_tempo() * (double)pxtn->master->get_beat_clock()));
+	return pxtn->moo_get_sampling_repeat() / clockRate;
+}

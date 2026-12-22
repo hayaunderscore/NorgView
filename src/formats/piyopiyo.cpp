@@ -296,3 +296,8 @@ float PiyoPiyoContext::getSongDuration()
 {
 	return endTick * millisPerTick;
 }
+
+float PiyoPiyoContext::getLoopPoint()
+{
+	return repeatTick * millisPerTick;
+}

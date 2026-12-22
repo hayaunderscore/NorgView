@@ -39,6 +39,9 @@
 
 static ma_device device;
 
+static int volume = 100;
+static int lastVolume = 100;
+
 static float visualBuffer[ORGANYA_VIEW_SIZE] = { 0 };
 static bool loadedSong = false;
 
@@ -216,6 +219,11 @@ int main(void)
 	float view[ORGANYA_DRAW_SIZE];
 
 	while (!WindowShouldClose()) {
+		if (lastVolume != volume) {
+			lastVolume = volume;
+			ma_device_set_master_volume(&device, volume / 100.0f);
+		}
+
 		monitorSongDropping();
 
 		if (isInFileSelection && fileSelectionFuture.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
@@ -284,7 +292,15 @@ int main(void)
 		}
 		DrawLineStrip(pts, n, BLUE);
 
+		// progress bar lol!
 		if (currentContext && currentContext->getSongDuration() > 0) {
+			DrawRectangleRec(musicPosRect, ColorAlpha(BLUE, 0.5f));
+			// display loop point
+			if (currentContext->getLoopPoint() > 0) {
+				int pos = (currentContext->getLoopPoint() / currentContext->getSongDuration()) * SCREEN_WIDTH;
+				DrawLine(pos, SCREEN_HEIGHT_PADDING + SCREEN_HEIGHT - PROGRESS_BAR_HEIGHT, pos, SCREEN_HEIGHT_PADDING + SCREEN_HEIGHT, ORANGE);
+			}
+			// actually set progress
 			int progress = (currentContext->getCurrentTime() / currentContext->getSongDuration()) * SCREEN_WIDTH;
 			musicPosRect.width = progress;
 			DrawRectangleRec(musicPosRect, BLUE);
@@ -313,6 +329,10 @@ int main(void)
 				}
 				if (ImGui::MenuItem("Pause")) {
 					currentContext->pause();
+				}
+				if (ImGui::BeginMenu("Volume")) {
+					ImGui::SliderInt("##vol", &volume, 0, 100);
+					ImGui::EndMenu();
 				}
 			}
 			if (ImGui::MenuItem("About")) {

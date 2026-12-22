@@ -16,6 +16,7 @@ public:
 	int loadFile(const char* path) override;
 	float getCurrentTime() override;
 	float getSongDuration() override;
+	float getLoopPoint() override;
 
 	OrganyaContext();
 	~OrganyaContext() override;
