@@ -124,10 +124,10 @@ static std::string lastDirectory;
 static std::string handleFileSelection()
 {
 	nfdu8char_t* outPath;
-	nfdu8filteritem_t filters[] = { { "Organya Music", "org" }, { "PiyoPiyo Music", "pmd" }, { "PxTone Music", "ptcop" } };
+	nfdu8filteritem_t filters[] = { { "Pixel Music Formats", "org,pmd,ptcop" }, { "Organya Music", "org" }, { "PiyoPiyo Music", "pmd" }, { "PxTone Music", "ptcop" } };
 	nfdopendialogu8args_t args { 0 };
 	args.filterList = filters;
-	args.filterCount = 3;
+	args.filterCount = 4;
 	args.parentWindow = GetRaylibParentWindow();
 	nfdresult_t result = NFD_OpenDialogU8_With(&outPath, &args);
 	if (result == NFD_OKAY) {
