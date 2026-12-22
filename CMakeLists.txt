@@ -7,6 +7,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5) # Fuck you
 
+option(ENABLE_ASAN "Enable AddressSanitizer" OFF)
+
 project(norgview VERSION "1.0" LANGUAGES C CXX)
 
 # Make sure to set *a* cache here, otherwise PATCHES will fetch and patch, meaning itll fail
@@ -35,6 +37,15 @@ list(FILTER PROJECT_SOURCES EXCLUDE REGEX "${CMAKE_CURRENT_LIST_DIR}/src/thirdpa
 set(PROJECT_INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src/") # Define PROJECT_INCLUDE to be the path to the include directory of the project
 
 add_compile_definitions(NO_FONT_AWESOME) # Please shut the fuck up
+
+if(ENABLE_ASAN)
+  if(MSVC)
+    add_compile_options(/fsanitize=address /Zi)
+  else()
+    add_compile_options(-fsanitize=address -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=address)
+  endif()
+endif()
 
 add_executable(${PROJECT_NAME} WIN32)
 target_sources(${PROJECT_NAME} PRIVATE ${PROJECT_SOURCES})

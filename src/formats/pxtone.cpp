@@ -74,7 +74,7 @@ PxtnContext::~PxtnContext()
 	delete pxtn;
 }
 
-void PxtnContext::seek(float time)
+bool PxtnContext::seekLock(float time)
 {
 	// Oddly, the pxtone library lacks a way to easily seek into a position...
 	pxtnVOMITPREPARATION prep { };
@@ -88,8 +88,16 @@ void PxtnContext::seek(float time)
 
 	if (!pxtn->moo_preparation(&prep)) {
 		TraceLog(LOG_ERROR, "PXTONE: Could not initialize moo");
+		return false;
 	}
-	pxtnPlaying = true;
+	return true;
+}
+
+void PxtnContext::seek(float time)
+{
+	std::lock_guard<std::mutex> lock(pxtnMutex);
+	if (pxtn)
+		pxtnPlaying = seekLock(time);
 }
 
 void PxtnContext::pause()
@@ -107,7 +115,8 @@ void PxtnContext::callback(void* samples, uint32_t len)
 	// This is such a stupid way of handling audio callbacks Pixel
 	const int bytes = len * 2 * sizeof(int16_t);
 
-	if (!pxtnPlaying) {
+	std::unique_lock<std::mutex> lock(pxtnMutex, std::try_to_lock);
+	if (!lock.owns_lock() || !pxtn || !pxtnPlaying) {
 		memset(samples, 0, bytes);
 		return;
 	}
@@ -128,6 +137,8 @@ int PxtnContext::loadFile(const char* path)
 		return 1;
 	}
 
+	std::lock_guard<std::mutex> lock(pxtnMutex);
+
 	ret = pxtn->read(f);
 	if (ret != pxtnOK) {
 		TraceLog(LOG_ERROR, "PXTONE: Failed to decode pxtone file! [%s]", path);
@@ -137,13 +148,16 @@ int PxtnContext::loadFile(const char* path)
 	ret = pxtn->tones_ready();
 	if (ret != pxtnOK) {
 		TraceLog(LOG_ERROR, "PXTONE: Failed to setup tones!");
+		pxtn->clear();
 		return 1;
 	}
 
 	pxtn->moo_get_total_sample();
 
 	fclose(f);
-	seek(0.0); // Actually initializes the moo
+
+	if (!seekLock(0.0)) // Actually initializes the moo
+		return 1;
 
 	if (pxtn->text->is_name_buf()) {
 		int size = 0;
@@ -154,6 +168,8 @@ int PxtnContext::loadFile(const char* path)
 	}
 
 	TraceLog(LOG_INFO, "PXTONE: Successfully loaded file [%s]", path);
+
+	pxtnPlaying = true;
 	return 0;
 }
 

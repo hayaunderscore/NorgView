@@ -5,10 +5,16 @@
 #include <pxtnError.h>
 #include <pxtnService.h>
 
+#include <atomic>
+#include <mutex>
+
 class PxtnContext : public MusicContext {
 private:
 	pxtnService* pxtn;
-	bool pxtnPlaying = false;
+	std::mutex pxtnMutex;
+	std::atomic<bool> pxtnPlaying { false };
+
+	bool seekLock(float time);
 
 public:
 	void seek(float time) override;
