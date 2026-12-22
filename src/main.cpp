@@ -12,11 +12,12 @@
 
 #include "thirdparty/miniaudio.h"
 #include "thirdparty/organya.h"
-#include "thirdparty/tinyfiledialogs.h"
 
 #include "timestamp.h"
 #include <battery/embed.hpp>
 #include <memory>
+#include <nfd.h>
+#include <nfd.hpp>
 #include <raylib.h>
 #include <raymath.h>
 
@@ -45,6 +46,10 @@ static Font fon;
 
 static std::unique_ptr<MusicContext> currentContext;
 std::string songTitleWithPrefix;
+
+// This is defined later
+static bool SetDisplayPropertiesFromRaylib(void);
+static nfdwindowhandle_t GetRaylibParentWindow(void);
 
 static int loadSong(const char* path)
 {
@@ -114,11 +119,19 @@ static std::string lastDirectory;
 
 static std::string handleFileSelection()
 {
-	char const* filters[] = { "*.org", "*.pmd", "*.ptcop" };
-	const char* file = tinyfd_openFileDialog("Load Pixel Music File", lastDirectory.c_str(), 3, filters, "Pixel Music File", 0);
-	if (file != NULL)
-		lastDirectory = GetDirectoryPath(file);
-	return file == NULL ? "" : std::string(file);
+	nfdu8char_t* outPath;
+	nfdu8filteritem_t filters[] = { { "Organya Music", "org" }, { "PiyoPiyo Music", "pmd" }, { "PxTone Music", "ptcop" } };
+	nfdopendialogu8args_t args { 0 };
+	args.filterList = filters;
+	args.filterCount = 3;
+	args.parentWindow = GetRaylibParentWindow();
+	nfdresult_t result = NFD_OpenDialogU8_With(&outPath, &args);
+	if (result == NFD_OKAY) {
+		std::string r = std::string(outPath);
+		NFD_FreePathU8(outPath);
+		return r;
+	}
+	return "";
 }
 
 constexpr const char* aboutText = "NorgView\n" BUILD_DATE "\n"
@@ -126,7 +139,7 @@ constexpr const char* aboutText = "NorgView\n" BUILD_DATE "\n"
 constexpr const char* creditsText = "raylib\n"
 									"miniaudio\n"
 									"Dear ImGui\n"
-									"tinyfiledialogs\n"
+									"nativefiledialog\n"
 									"organya.h";
 
 static bool aboutDialogShown = false;
@@ -150,8 +163,12 @@ int main(void)
 {
 	ma_device_config config;
 
+	NFD_Init();
+
 	// SetConfigFlags(FLAG_VSYNC_HINT);
 	InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT + SCREEN_HEIGHT_PADDING, WINDOW_TITLE);
+
+	SetDisplayPropertiesFromRaylib();
 
 	auto iconMem = b::embed<"resources/icon.png">().vec();
 	Image icon = LoadImageFromMemory(".png", iconMem.data(), iconMem.size());
@@ -331,7 +348,47 @@ int main(void)
 	UnloadTexture(pic);
 	// CloseAudioDevice();
 	ma_device_uninit(&device);
+	NFD_Quit();
 	CloseWindow();
 
 	return 0;
+}
+
+#if defined(__linux__)
+#include <GLFW/glfw3.h>
+#define GLFW_EXPOSE_NATIVE_WAYLAND
+#include <GLFW/glfw3native.h>
+#endif
+
+// NFD helpers (should probably put this in a separate file...)
+static bool SetDisplayPropertiesFromRaylib(void)
+{
+#if defined(__linux__)
+	if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) {
+		NFD_SetWaylandDisplay(glfwGetWaylandDisplay());
+	}
+	return true;
+#else
+	return true;
+#endif
+}
+
+static nfdwindowhandle_t GetRaylibParentWindow(void)
+{
+	nfdwindowhandle_t handle { };
+#if defined(WIN32)
+	handle.type = NFD_WINDOW_HANDLE_TYPE_WINDOWS;
+	handle.handle = GetWindowHandle();
+#elif defined(__linux__)
+	if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) {
+		handle.type = NFD_WINDOW_HANDLE_TYPE_WAYLAND;
+	} else {
+		handle.type = NFD_WINDOW_HANDLE_TYPE_X11;
+	}
+	handle.handle = GetWindowHandle();
+#elif defined(__APPLE__)
+	handle.type = NFD_WINDOW_HANDLE_TYPE_COCOA;
+	handle.handle = GetWindowHandle();
+#endif
+	return handle;
 }
