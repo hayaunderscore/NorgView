@@ -11,7 +11,7 @@ project(norgview VERSION "1.0" LANGUAGES C CXX)
 
 # raylib
 CPMAddPackage(
-	URI "gh:raysan5/raylib#6.0"
+	URI "gh:raysan5/raylib#6.2"
 	OPTIONS "BUILD_EXAMPLES OFF" "BUILD_GAMES OFF" "GLFW_BUILD_WAYLAND OFF"
 )
 # battery-embed
