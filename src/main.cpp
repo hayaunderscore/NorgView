@@ -100,6 +100,7 @@ static int loadSong(const char* path)
 	if (IsFontValid(fon))
 		UnloadFont(fon);
 	fon = LoadFontFromMemory(".otf", fontMem.data(), fontMem.size(), 16, codepoints, codepointCount);
+	UnloadCodepoints(codepoints);
 
 	SetWindowTitle((WINDOW_TITLE + std::string(" - ") + songInfo.title).c_str());
 
