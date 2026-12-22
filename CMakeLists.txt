@@ -17,7 +17,7 @@ set(CPM_SOURCE_CACHE "${CMAKE_CURRENT_BINARY_DIR}/.cpm-cache")
 # raylib
 CPMAddPackage(
 	URI "gh:raysan5/raylib#6.2"
-	OPTIONS "BUILD_EXAMPLES OFF" "BUILD_GAMES OFF" "GLFW_BUILD_WAYLAND ON"
+	OPTIONS "BUILD_EXAMPLES OFF" "BUILD_GAMES OFF" "GLFW_BUILD_WAYLAND ON" "CUSTOMIZE_BUILD ON" "SUPPORT_MODULE_RAUDIO OFF" "SUPPORT_MODULE_RMODELS OFF"
 	# Allows the built-in GLFW backend to use the xdg-toplevel-icon-v1 to set the window icon
 	# For some reason, GLFW doesn't do this by default. Don't ask why.
 	PATCHES "resources/raylib_glfw_wayland_icon.patch"
