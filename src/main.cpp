@@ -5,6 +5,7 @@
 #include "formats/context.hpp"
 #include "formats/organya.hpp"
 #include "formats/piyopiyo.hpp"
+#include "formats/playlist.hpp"
 #include "formats/pxtone.hpp"
 #include "pxtnError.h"
 #include "thirdparty/imgui/imgui.h"
@@ -33,6 +34,7 @@
 #define ORGANYA_DRAW_SIZE				1024
 
 #define SONG_DISPLAY_FORMAT				"♪ %s"
+#define PLAYLIST_DISPLAY_FORMAT			"= %s ="
 #define WINDOW_TITLE					"NorgView"
 
 #define PROGRESS_BAR_HEIGHT				5
@@ -47,12 +49,46 @@ static bool loadedSong = false;
 
 static Font fon;
 
-static std::unique_ptr<MusicContext> currentContext;
+static std::shared_ptr<MusicContext> currentContext;
+static std::unique_ptr<Playlist> currentPlaylist;
 std::string songTitleWithPrefix;
+std::string playlistTitleWithPrefix;
 
 // This is defined later
 static bool SetDisplayPropertiesFromRaylib(void);
 static nfdwindowhandle_t GetRaylibParentWindow(void);
+
+static void updateText(const std::string& title)
+{
+	if (title.empty()) {
+		songTitleWithPrefix = "";
+		playlistTitleWithPrefix = "";
+		SetWindowTitle(WINDOW_TITLE);
+		return;
+	}
+
+	playlistTitleWithPrefix = "";
+
+	std::string codepointLoad = "";
+
+	songTitleWithPrefix = TextFormat(SONG_DISPLAY_FORMAT, title.c_str());
+	codepointLoad += songTitleWithPrefix;
+
+	if (currentPlaylist && currentPlaylist->valid()) {
+		playlistTitleWithPrefix = TextFormat(PLAYLIST_DISPLAY_FORMAT, currentPlaylist->getPlaylistName().c_str());
+		codepointLoad += playlistTitleWithPrefix;
+	}
+
+	int codepointCount = 0;
+	int* codepoints = LoadCodepoints(codepointLoad.c_str(), &codepointCount);
+	auto fontMem = b::embed<"resources/unifont.otf">().vec(); // It's probably a waste constantly creating this but fuck it
+	if (IsFontValid(fon))
+		UnloadFont(fon);
+	fon = LoadFontFromMemory(".otf", fontMem.data(), fontMem.size(), 16, codepoints, codepointCount);
+	UnloadCodepoints(codepoints);
+
+	SetWindowTitle((WINDOW_TITLE + std::string(" - ") + title).c_str());
+}
 
 static int loadSong(const char* path)
 {
@@ -62,6 +98,7 @@ static int loadSong(const char* path)
 	if (ext == ".org") {
 		if (currentContext->getContextType() != MusicContext::Type::CONTEXT_ORGANYA)
 			currentContext.reset(new OrganyaContext());
+		currentPlaylist.reset(new Playlist(currentContext));
 		int err = currentContext->loadFile(path);
 		if (err != ORG_RESULT_SUCCESS) {
 			loadedSong = false;
@@ -70,6 +107,7 @@ static int loadSong(const char* path)
 	} else if (ext == ".pmd") {
 		if (currentContext->getContextType() != MusicContext::Type::CONTEXT_PIYOPIYO)
 			currentContext.reset(new PiyoPiyoContext());
+		currentPlaylist.reset(new Playlist(currentContext));
 		int err = currentContext->loadFile(path);
 		if (err != 0) {
 			loadedSong = false;
@@ -78,8 +116,15 @@ static int loadSong(const char* path)
 	} else if (ext == ".ptcop") {
 		if (currentContext->getContextType() != MusicContext::Type::CONTEXT_PXTONE)
 			currentContext.reset(new PxtnContext());
+		currentPlaylist.reset(new Playlist(currentContext));
 		int err = currentContext->loadFile(path);
 		if (err != pxtnOK) {
+			loadedSong = false;
+			return 1;
+		}
+	} else if (ext == ".m3u" || ext == ".m3u8" || ext == ".p3u8") {
+		int err = currentPlaylist->loadPlaylist(path);
+		if (err != 0) {
 			loadedSong = false;
 			return 1;
 		}
@@ -89,22 +134,30 @@ static int loadSong(const char* path)
 	}
 
 	loadedSong = true;
-	currentContext->play();
+	if (currentPlaylist->valid()) {
+		currentContext = currentPlaylist->getContext();
+	} else {
+		currentContext->play();
+		currentPlaylist->updateContext(currentContext);
+	}
 
-	auto songInfo = currentContext->getSongInfo();
-	songTitleWithPrefix = TextFormat(SONG_DISPLAY_FORMAT, songInfo.title.c_str());
-
-	int codepointCount = 0;
-	int* codepoints = LoadCodepoints(songTitleWithPrefix.c_str(), &codepointCount);
-	auto fontMem = b::embed<"resources/unifont.otf">().vec(); // It's probably a waste constantly creating this but fuck it
-	if (IsFontValid(fon))
-		UnloadFont(fon);
-	fon = LoadFontFromMemory(".otf", fontMem.data(), fontMem.size(), 16, codepoints, codepointCount);
-	UnloadCodepoints(codepoints);
-
-	SetWindowTitle((WINDOW_TITLE + std::string(" - ") + songInfo.title).c_str());
+	auto title = currentPlaylist->valid() ? currentPlaylist->getCurrentSongName() : currentContext->getSongInfo().title;
+	updateText(title);
 
 	return 0;
+}
+
+static void updatePlaylist(bool force = false)
+{
+	if (currentPlaylist->checkForNewSong() || force) {
+		int err = currentPlaylist->nextSong();
+		if (err > 0) {
+			currentContext->pause();
+			updateText("");
+			return;
+		}
+		updateText(currentPlaylist->valid() ? currentPlaylist->getCurrentSongName() : currentContext->getSongInfo().title);
+	}
 }
 
 static void monitorSongDropping()
@@ -124,10 +177,10 @@ static std::string lastDirectory;
 static std::string handleFileSelection()
 {
 	nfdu8char_t* outPath;
-	nfdu8filteritem_t filters[] = { { "Pixel Music Formats", "org,pmd,ptcop" }, { "Organya Music", "org" }, { "PiyoPiyo Music", "pmd" }, { "PxTone Music", "ptcop" } };
+	nfdu8filteritem_t filters[] = { { "Pixel Music Formats", "org,pmd,ptcop,p3u8" }, { "Organya Music", "org" }, { "PiyoPiyo Music", "pmd" }, { "PxTone Music", "ptcop" }, { "Playlist", "m3u,m3u8,p3u8" } };
 	nfdopendialogu8args_t args { 0 };
 	args.filterList = filters;
-	args.filterCount = 4;
+	args.filterCount = 5;
 	args.parentWindow = GetRaylibParentWindow();
 	nfdresult_t result = NFD_OpenDialogU8_With(&outPath, &args);
 	if (result == NFD_OKAY) {
@@ -152,7 +205,9 @@ static volatile uint64_t write = 0;
 
 static void audio_callback(struct ma_device* device, void* out, const void* in, ma_uint32 len)
 {
-	if (currentContext != nullptr)
+	if (currentPlaylist && currentPlaylist->valid())
+		currentPlaylist->callback(out, len);
+	else if (currentContext != nullptr)
 		currentContext->callback(out, len);
 
 	short* samples = (short*)out;
@@ -182,6 +237,7 @@ int main(void)
 	// InitAudioDevice();
 
 	currentContext = std::make_unique<MusicContext>();
+	currentPlaylist = std::make_unique<Playlist>(currentContext);
 
 	// Init miniaudio
 	config = ma_device_config_init(ma_device_type_playback);
@@ -225,6 +281,10 @@ int main(void)
 			ma_device_set_master_volume(&device, volume / 100.0f);
 		}
 
+		if (currentPlaylist && currentPlaylist->valid()) {
+			updatePlaylist();
+		}
+
 		monitorSongDropping();
 
 		if (isInFileSelection && fileSelectionFuture.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
@@ -251,14 +311,24 @@ int main(void)
 
 		// Determine seek positions n such
 		Rectangle musicPosRect = { 0, SCREEN_HEIGHT_PADDING + SCREEN_HEIGHT - PROGRESS_BAR_HEIGHT, SCREEN_WIDTH, PROGRESS_BAR_HEIGHT };
-		if (currentContext && currentContext->getSongDuration() > 0) {
+		float songDuration = currentPlaylist->valid() ? currentPlaylist->getCurrentTrackLength() : currentContext->getSongDuration();
+		float songPosition = currentPlaylist->valid() ? currentPlaylist->getCurrentTrackPosition() : currentContext->getCurrentTime();
+		bool check = currentContext.get() != nullptr;
+		if (currentPlaylist && currentPlaylist->valid())
+			check = !currentPlaylist->ended();
+
+		if (check && songDuration > 0) {
 			if (CheckCollisionPointRec(GetMousePosition(), musicPosRect) && IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
 				// seek to probable position
 				float position = musicPosRect.x + GetMouseX();
 				position = Clamp(position, musicPosRect.x, musicPosRect.width) / musicPosRect.width;
-				position *= currentContext->getSongDuration();
-				TraceLog(LOG_INFO, "%f", position);
-				currentContext->seek(position);
+				if (currentPlaylist->valid()) {
+					position *= songDuration;
+					currentPlaylist->setCurrentTrackPosition(position);
+				} else {
+					position *= songDuration;
+					currentContext->seek(position);
+				}
 			}
 		}
 
@@ -294,24 +364,30 @@ int main(void)
 		DrawLineStrip(pts, n, BLUE);
 
 		// progress bar lol!
-		if (currentContext && currentContext->getSongDuration() > 0) {
+		if (check && songDuration > 0) {
 			DrawRectangleRec(musicPosRect, ColorAlpha(BLUE, 0.5f));
 			// display loop point
-			if (currentContext->getLoopPoint() > 0) {
-				int pos = (currentContext->getLoopPoint() / currentContext->getSongDuration()) * SCREEN_WIDTH;
+			if (currentContext->getLoopPoint() > 0 && !currentPlaylist->valid()) {
+				int pos = (currentContext->getLoopPoint() / songDuration) * SCREEN_WIDTH;
 				DrawLine(pos, SCREEN_HEIGHT_PADDING + SCREEN_HEIGHT - PROGRESS_BAR_HEIGHT, pos, SCREEN_HEIGHT_PADDING + SCREEN_HEIGHT, ORANGE);
 			}
 			// actually set progress
-			int progress = (currentContext->getCurrentTime() / currentContext->getSongDuration()) * SCREEN_WIDTH;
+			int progress = (songPosition / songDuration) * SCREEN_WIDTH;
 			musicPosRect.width = progress;
 			DrawRectangleRec(musicPosRect, BLUE);
 		}
 
 		EndBlendMode();
 
-		if (IsFontValid(fon) && !songTitleWithPrefix.empty()) {
-			DrawTextEx(fon, songTitleWithPrefix.c_str(), { 10 + 1, SCREEN_HEIGHT_PADDING + 10 + 1 }, 16, 0, BLUE);
-			DrawTextEx(fon, songTitleWithPrefix.c_str(), { 10, SCREEN_HEIGHT_PADDING + 10 }, 16, 0, BLACK);
+		if (IsFontValid(fon)) {
+			if (!songTitleWithPrefix.empty()) {
+				DrawTextEx(fon, songTitleWithPrefix.c_str(), { 10 + 1, SCREEN_HEIGHT_PADDING + 10 + 1 }, 16, 0, BLUE);
+				DrawTextEx(fon, songTitleWithPrefix.c_str(), { 10, SCREEN_HEIGHT_PADDING + 10 }, 16, 0, BLACK);
+			}
+			if (!playlistTitleWithPrefix.empty()) {
+				DrawTextEx(fon, playlistTitleWithPrefix.c_str(), { 10 + 1, SCREEN_HEIGHT_PADDING + 10 + 1 + 16 }, 16, 0, BLUE);
+				DrawTextEx(fon, playlistTitleWithPrefix.c_str(), { 10, SCREEN_HEIGHT_PADDING + 10 + 16 }, 16, 0, BLACK);
+			}
 		}
 
 		rlImGuiBegin();
@@ -321,15 +397,29 @@ int main(void)
 				fileSelectionFuture = std::async(std::launch::async, handleFileSelection);
 				isInFileSelection = true;
 			}
-			if (loadedSong) {
-				if (ImGui::MenuItem("Rewind")) {
-					currentContext->seek(0.0);
-				}
-				if (ImGui::MenuItem("Play")) {
-					currentContext->play();
-				}
-				if (ImGui::MenuItem("Pause")) {
-					currentContext->pause();
+			check = loadedSong;
+			if (currentPlaylist && currentPlaylist->valid())
+				check = !currentPlaylist->ended();
+			if (check) {
+				if (ImGui::BeginMenu("Controls")) {
+					if (ImGui::MenuItem("Rewind")) {
+						if (currentPlaylist->valid())
+							currentPlaylist->setCurrentTrackPosition(0.0);
+						else
+							currentContext->seek(0.0);
+					}
+					if (ImGui::MenuItem("Play")) {
+						currentContext->play();
+					}
+					if (ImGui::MenuItem("Pause")) {
+						currentContext->pause();
+					}
+					if (currentPlaylist && currentPlaylist->valid()) {
+						if (ImGui::MenuItem("Next")) {
+							updatePlaylist(true);
+						}
+					}
+					ImGui::EndMenu();
 				}
 				if (ImGui::BeginMenu("Volume")) {
 					ImGui::SliderInt("##vol", &volume, 0, 100);

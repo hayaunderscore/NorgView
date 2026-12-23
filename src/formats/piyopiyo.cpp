@@ -2,6 +2,7 @@
 #include <battery/embed.hpp>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <raylib.h>
 #include <raymath.h>
 
@@ -54,8 +55,12 @@ constexpr static T clamp(T val, T min, T max)
 
 [[gnu::hot]] void PiyoPiyoContext::render(short* samples, uint32_t sampleCount)
 {
-	if (!loaded)
+	std::unique_lock<std::mutex> lock(mutex, std::try_to_lock);
+
+	if (!lock.owns_lock() || !loaded) {
+		memset(samples, 0, sampleCount);
 		return;
+	}
 
 	if (paused)
 		return;
@@ -107,7 +112,7 @@ constexpr static T clamp(T val, T min, T max)
 
 		samples[i * 2] = 0;
 		// samples[i * 2 + 1] = 0;
-		samples[i * 2 + 1] &= 0xf00;
+		samples[i * 2 + 1] &= 0xff00;
 
 		for (auto& track : tracks) {
 
@@ -159,6 +164,8 @@ constexpr static T clamp(T val, T min, T max)
 
 bool PiyoPiyoContext::load(std::function<bool(void* data, unsigned int len)> reader)
 {
+	std::lock_guard lock(mutex);
+
 	loaded = false;
 
 	char magic[3];
@@ -243,7 +250,8 @@ int PiyoPiyoContext::loadFile(const char* path)
 
 void PiyoPiyoContext::seek(float time)
 {
-	int tick = time / millisPerTick;
+	const uint32_t samplesPerTick = sampleRate * millisPerTick / 1000;
+	int tick = time / samplesPerTick;
 
 	// wrap around
 	if (tick >= endTick) {
@@ -289,15 +297,18 @@ void PiyoPiyoContext::play()
 
 float PiyoPiyoContext::getCurrentTime()
 {
-	return notePtr * millisPerTick;
+	const uint32_t samplesPerTick = sampleRate * millisPerTick / 1000;
+	return notePtr * samplesPerTick;
 }
 
 float PiyoPiyoContext::getSongDuration()
 {
-	return endTick * millisPerTick;
+	const uint32_t samplesPerTick = sampleRate * millisPerTick / 1000;
+	return endTick * samplesPerTick;
 }
 
 float PiyoPiyoContext::getLoopPoint()
 {
-	return repeatTick * millisPerTick;
+	const uint32_t samplesPerTick = sampleRate * millisPerTick / 1000;
+	return repeatTick * samplesPerTick;
 }

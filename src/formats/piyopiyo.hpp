@@ -6,6 +6,7 @@
 #include <array>
 #include <battery/embed.hpp>
 #include <functional>
+#include <mutex>
 #include <vector>
 
 class PiyoPiyoContext : public MusicContext {
@@ -31,6 +32,7 @@ private:
 	unsigned int currTick = 0;
 	unsigned int notePtr = 0;
 
+	std::mutex mutex;
 	bool loaded = false;
 	bool paused = false;
 

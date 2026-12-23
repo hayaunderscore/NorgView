@@ -1,0 +1,244 @@
+#include "playlist.hpp"
+#include "formats/context.hpp"
+#include "formats/organya.hpp"
+#include "formats/piyopiyo.hpp"
+#include "formats/pxtone.hpp"
+#include <fstream>
+#include <mutex>
+#include <raylib.h>
+#include <string>
+
+Playlist::Playlist(std::shared_ptr<MusicContext> ctx)
+{
+	context = ctx;
+}
+
+void Playlist::handleComments(std::string line)
+{
+	const std::string token = line.substr(line.find(":") + 1);
+
+	if (line.starts_with("#DISPLAYTITLE:")) {
+		lastDisplayInfo = token;
+	} else if (line.starts_with("#PLAYLIST:") && playlistName.empty()) {
+		playlistName = token;
+	} else if (line.starts_with("#LOOPCOUNT:")) {
+		loopCount = std::stoi(token);
+	} else if (line.starts_with("#FADELENGTH:")) {
+		fade = std::stof(token);
+	}
+}
+
+// trim from left
+inline std::string& ltrim(std::string& s, const char* t = " \t\n\r\f\v")
+{
+	s.erase(0, s.find_first_not_of(t));
+	return s;
+}
+
+// trim from right
+inline std::string& rtrim(std::string& s, const char* t = " \t\n\r\f\v")
+{
+	s.erase(s.find_last_not_of(t) + 1);
+	return s;
+}
+
+// trim from left & right
+inline std::string& trim(std::string& s, const char* t = " \t\n\r\f\v")
+{
+	return ltrim(rtrim(s, t), t);
+}
+
+int Playlist::loadPlaylist(const char* path)
+{
+	currentTrack = -1;
+	loopCount = 2;
+	fade = 2.0;
+	tracks.clear();
+
+	std::ifstream file(path);
+	if (!file.is_open()) {
+		TraceLog(LOG_INFO, "PLAYLIST: Failed to open playlist!");
+		return 1;
+	}
+
+	std::string line;
+	while (std::getline(file, line)) {
+		line = trim(line); // Trim ts
+
+		if (line.empty()) // Empty fucking nothing here
+			continue;
+
+		if (line.starts_with("#")) // comment, handle that in handleComments
+		{
+			handleComments(line);
+			continue;
+		}
+
+		if (!IsPathAbsolute(line.c_str())) {
+			line = std::string(GetDirectoryPath(path)) + "/" + line;
+		}
+
+		if (!FileExists(line.c_str())) {
+			TraceLog(LOG_WARNING, "PLAYLIST: Track specified doesn't exist! [%s]", line.c_str());
+			continue;
+		}
+
+		tracks.push_back(Track { line, lastDisplayInfo });
+		lastDisplayInfo.clear();
+	}
+
+	if (tracks.empty()) {
+		// Went all this far for nothing bruh
+		TraceLog(LOG_ERROR, "PLAYLIST: No tracks found in playlist!");
+		return 1;
+	}
+
+	fadeLen = 44100 * fade;
+	framesPlayed = 0;
+	fadeStart = 0;
+
+	nextSong(0);
+
+	return 0;
+}
+
+int Playlist::nextSong(int position)
+{
+	Track* track;
+	if (position > -1) {
+		track = &tracks[position];
+		currentTrack = position;
+	} else {
+		currentTrack++;
+		if (currentTrack > tracks.size() - 1) {
+			return 1;
+		}
+		track = &tracks[currentTrack];
+	}
+
+	// Initialize any contexts we need atm
+	std::string ext = GetFileExtension(track->path.c_str());
+	if (ext == ".org") {
+		if (context->getContextType() != MusicContext::Type::CONTEXT_ORGANYA)
+			context.reset(new OrganyaContext());
+		int err = context->loadFile(track->path.c_str());
+		if (err != ORG_RESULT_SUCCESS) {
+			return 1;
+		}
+	} else if (ext == ".pmd") {
+		if (context->getContextType() != MusicContext::Type::CONTEXT_PIYOPIYO)
+			context.reset(new PiyoPiyoContext());
+		int err = context->loadFile(track->path.c_str());
+		if (err != 0) {
+			return 1;
+		}
+	} else if (ext == ".ptcop") {
+		if (context->getContextType() != MusicContext::Type::CONTEXT_PXTONE)
+			context.reset(new PxtnContext());
+		int err = context->loadFile(track->path.c_str());
+		if (err != pxtnOK) {
+			return 1;
+		}
+	} else {
+		TraceLog(LOG_ERROR, "Invalid file!");
+		return 1;
+	}
+
+	context->play();
+
+	std::lock_guard<std::mutex> lock(framesMutex);
+
+	// set various things
+	framesPlayed = 0;
+	TraceLog(LOG_INFO, "song duration %d", (int)context->getSongDuration());
+	fadeStart = context->getLoopPoint() + (context->getSongDuration() - context->getLoopPoint()) * loopCount;
+	TraceLog(LOG_INFO, "fade start %d", fadeStart);
+	TraceLog(LOG_INFO, "fade len %d", fadeLen);
+	TraceLog(LOG_INFO, "full song duration %d", getCurrentTrackLength());
+
+	TraceLog(LOG_INFO, "PLAYLIST: Started playing %d / %d", currentTrack + 1, tracks.size());
+
+	return 0;
+}
+
+std::string Playlist::getCurrentSongName() const
+{
+	if (tracks.empty())
+		return "";
+	// Fallback to the context's song info title when the title specified is empty
+	return tracks[currentTrack].title.empty() ? context->getSongInfo().title : tracks[currentTrack].title;
+}
+
+std::string Playlist::getPlaylistName() const
+{
+	return playlistName;
+}
+
+uint64_t Playlist::getCurrentTrackPosition() const
+{
+	return framesPlayed;
+}
+
+uint64_t Playlist::getCurrentTrackLength() const
+{
+	return fadeStart + fadeLen;
+}
+
+void Playlist::setCurrentTrackPosition(uint64_t pos)
+{
+	std::lock_guard<std::mutex> lock(framesMutex);
+	framesPlayed = pos;
+	context->seek(pos);
+}
+
+void Playlist::callback(void* samples, uint32_t len)
+{
+	uint64_t end = getCurrentTrackLength();
+
+	std::unique_lock<std::mutex> lock(framesMutex, std::try_to_lock);
+	if (!lock.owns_lock()) {
+		return;
+	}
+
+	context->callback(samples, len);
+
+	short* out = (short*)samples;
+	for (size_t i = 0; i < len; i++) {
+		uint64_t pos = framesPlayed + i;
+		if (pos < fadeStart)
+			continue;
+
+		float t = (float)(end - pos) / (float)fadeLen;
+		float gain = t * t;
+
+		out[i * 2] *= gain;
+		out[i * 2 + 1] *= gain;
+	}
+
+	framesPlayed += len;
+}
+
+bool Playlist::checkForNewSong() const
+{
+	return framesPlayed > getCurrentTrackLength();
+}
+
+bool Playlist::valid() const
+{
+	return !tracks.empty();
+}
+
+bool Playlist::ended() const
+{
+	return currentTrack >= tracks.size();
+}
+
+void Playlist::updateContext(std::shared_ptr<MusicContext> ctx)
+{
+	context = ctx;
+}
+
+std::shared_ptr<MusicContext> Playlist::getContext()
+{
+	return context;
+}

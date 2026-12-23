@@ -2,6 +2,7 @@
 #include "../thirdparty/organya.h"
 #include "formats/context.hpp"
 #include <battery/embed.hpp>
+#include <cstring>
 #include <raylib.h>
 
 #define ORGANYA_SAMPLE_RATE 44100
@@ -64,6 +65,7 @@ void OrganyaContext::play()
 
 int OrganyaContext::loadFile(const char* path)
 {
+	std::lock_guard lock(mutex);
 	int err = organya_context_load_song_file(&context, path);
 	if (err == ORG_RESULT_SUCCESS) {
 		TraceLog(LOG_INFO, "ORGANYA: Successfully loaded song file %s", path);
@@ -76,6 +78,11 @@ int OrganyaContext::loadFile(const char* path)
 
 void OrganyaContext::callback(void* samples, uint32_t len)
 {
+	std::unique_lock<std::mutex> lock(mutex, std::try_to_lock);
+	if (!lock.owns_lock()) {
+		memset(samples, 0, len);
+		return;
+	}
 	organya_context_generate_samples(&context, (short*)samples, len);
 }
 

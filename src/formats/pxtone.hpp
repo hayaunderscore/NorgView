@@ -15,6 +15,7 @@ private:
 	std::atomic<bool> pxtnPlaying { false };
 
 	bool seekLock(float time);
+	float getClockRate() const;
 
 public:
 	void seek(float time) override;

@@ -76,6 +76,11 @@ PxtnContext::~PxtnContext()
 	delete pxtn;
 }
 
+float PxtnContext::getClockRate() const
+{
+	return (float)(60.0f * (double)44100 / ((double)pxtn->master->get_beat_tempo() * (double)pxtn->master->get_beat_clock()));
+}
+
 bool PxtnContext::seekLock(float time)
 {
 	// Oddly, the pxtone library lacks a way to easily seek into a position...
@@ -83,8 +88,7 @@ bool PxtnContext::seekLock(float time)
 	prep.flags |= pxtnVOMITPREPFLAG_loop;
 	prep.start_pos_sample = 0.0;
 	if (time > 0.0) {
-		float clockRate = (float)(60.0f * (double)44100 / ((double)pxtn->master->get_beat_tempo() * (double)pxtn->master->get_beat_clock()));
-		prep.start_pos_sample = time * clockRate;
+		prep.start_pos_sample = time;
 	}
 	prep.master_volume = 1.0f;
 
@@ -109,6 +113,7 @@ void PxtnContext::pause()
 
 void PxtnContext::play()
 {
+	TraceLog(LOG_INFO, "PXTONE: Playing");
 	pxtnPlaying = true;
 }
 
@@ -189,16 +194,15 @@ int PxtnContext::loadFile(const char* path)
 
 float PxtnContext::getCurrentTime()
 {
-	return pxtn->moo_get_now_clock();
+	return pxtn->moo_get_now_clock() * getClockRate();
 }
 
 float PxtnContext::getSongDuration()
 {
-	return pxtn->moo_get_end_clock();
+	return pxtn->moo_get_end_clock() * getClockRate();
 }
 
 float PxtnContext::getLoopPoint()
 {
-	float clockRate = (float)(60.0f * (double)44100 / ((double)pxtn->master->get_beat_tempo() * (double)pxtn->master->get_beat_clock()));
-	return pxtn->moo_get_sampling_repeat() / clockRate;
+	return pxtn->moo_get_sampling_repeat();
 }
