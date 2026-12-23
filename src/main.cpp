@@ -274,6 +274,7 @@ int main(void)
 	SetTargetFPS(60);
 
 	float view[ORGANYA_DRAW_SIZE];
+	bool dragging = false;
 
 	while (!WindowShouldClose()) {
 		if (lastVolume != volume) {
@@ -318,16 +319,24 @@ int main(void)
 			check = !currentPlaylist->ended();
 
 		if (check && songDuration > 0) {
-			if (CheckCollisionPointRec(GetMousePosition(), musicPosRect) && IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-				// seek to probable position
-				float position = musicPosRect.x + GetMouseX();
-				position = Clamp(position, musicPosRect.x, musicPosRect.width) / musicPosRect.width;
-				if (currentPlaylist->valid()) {
-					position *= songDuration;
-					currentPlaylist->setCurrentTrackPosition(position);
-				} else {
-					position *= songDuration;
-					currentContext->seek(position);
+			if (CheckCollisionPointRec(GetMousePosition(), musicPosRect)) {
+				if (IsMouseButtonDown(MOUSE_LEFT_BUTTON)) {
+					dragging = true;
+				}
+			}
+			if (dragging) {
+				if (IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
+					// seek to probable position
+					float position = musicPosRect.x + GetMouseX();
+					position = Clamp(position, musicPosRect.x, musicPosRect.width) / musicPosRect.width;
+					if (currentPlaylist->valid()) {
+						position *= songDuration;
+						currentPlaylist->setCurrentTrackPosition(position);
+					} else {
+						position *= songDuration;
+						currentContext->seek(position);
+					}
+					dragging = false;
 				}
 			}
 		}
@@ -373,8 +382,14 @@ int main(void)
 			}
 			// actually set progress
 			int progress = (songPosition / songDuration) * SCREEN_WIDTH;
+			Color color = BLUE;
+			if (dragging) {
+				color = WHITE;
+				progress = musicPosRect.x + GetMouseX();
+				progress = Clamp(progress, musicPosRect.x, musicPosRect.width);
+			}
 			musicPosRect.width = progress;
-			DrawRectangleRec(musicPosRect, BLUE);
+			DrawRectangleRec(musicPosRect, color);
 		}
 
 		EndBlendMode();
