@@ -6,6 +6,8 @@
 #include <raylib.h>
 #include <stdio.h>
 
+#include "../track_names.hpp"
+
 static bool _pxtn_r(void* user, void* p_dst, int32_t size, int32_t num)
 {
 	int i = fread(p_dst, size, num, (FILE*)user);
@@ -156,10 +158,22 @@ int PxtnContext::loadFile(const char* path)
 
 	fclose(f);
 
+	int size;
+	uint8_t* data = LoadFileData(path, &size);
+	unsigned int* hash = ComputeSHA1(data, size);
+	char hex[41] = { };
+	for (size_t i = 0; i < 5; i++) {
+		snprintf(hex + (i * 8), 9, "%08x", hash[i]);
+	}
+	UnloadFileData(data);
+	TraceLog(LOG_INFO, "%s", hex);
+
 	if (!seekLock(0.0)) // Actually initializes the moo
 		return 1;
 
-	if (pxtn->text->is_name_buf()) {
+	if (ptcopTitles.contains(hex)) {
+		songInfo.title = ptcopTitles.at(hex);
+	} else if (pxtn->text->is_name_buf()) {
 		int size = 0;
 		const char* buf = pxtn->text->get_name_buf(&size);
 		songInfo.title = std::string(buf, size);
