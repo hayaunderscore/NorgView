@@ -107,24 +107,38 @@ int Playlist::loadPlaylist(const char* path)
 	framesPlayed = 0;
 	fadeStart = 0;
 
-	nextSong(0);
+	nextSong();
 
 	return 0;
 }
 
-int Playlist::nextSong(int position)
+int Playlist::nextSong(int increment)
+{
+	int val = currentTrack + increment;
+	if (val < 0)
+		val = 0;
+	if (val > tracks.size() - 1) {
+		currentTrack = tracks.size();
+		return 1;
+	}
+	return setSong(val);
+}
+
+int Playlist::setSong(unsigned int position)
 {
 	Track* track;
-	if (position > -1) {
-		track = &tracks[position];
-		currentTrack = position;
-	} else {
-		currentTrack++;
-		if (currentTrack > tracks.size() - 1) {
-			return 1;
-		}
-		track = &tracks[currentTrack];
+
+	if (position < 0) {
+		position = 0;
 	}
+
+	if (position > tracks.size() - 1) {
+		currentTrack = position;
+		return 1;
+	}
+
+	track = &tracks[position];
+	currentTrack = position;
 
 	// Initialize any contexts we need atm
 	std::string ext = GetFileExtension(track->path.c_str());
@@ -216,7 +230,7 @@ void Playlist::callback(void* samples, uint32_t len)
 	uint64_t end = getCurrentTrackLength();
 
 	std::unique_lock<std::mutex> lock(framesMutex, std::try_to_lock);
-	if (!lock.owns_lock()) {
+	if (!lock.owns_lock() || context->isPaused()) {
 		return;
 	}
 
@@ -240,7 +254,7 @@ void Playlist::callback(void* samples, uint32_t len)
 
 bool Playlist::checkForNewSong() const
 {
-	return framesPlayed > getCurrentTrackLength();
+	return framesPlayed >= getCurrentTrackLength();
 }
 
 bool Playlist::valid() const
@@ -250,7 +264,7 @@ bool Playlist::valid() const
 
 bool Playlist::ended() const
 {
-	return currentTrack >= tracks.size();
+	return (currentTrack >= tracks.size() || currentTrack < 0);
 }
 
 void Playlist::updateContext(std::shared_ptr<MusicContext> ctx)

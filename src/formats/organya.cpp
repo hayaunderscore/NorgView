@@ -62,6 +62,11 @@ void OrganyaContext::play()
 	organya_context_resume(&context);
 }
 
+bool OrganyaContext::isPaused()
+{
+	return context.paused;
+}
+
 int OrganyaContext::loadFile(const char* path)
 {
 	int err = organya_context_load_song_file(&context, path);

@@ -28,6 +28,8 @@ public:
 	float getSongDuration() override;
 	float getLoopPoint() override;
 
+	bool isPaused() override;
+
 	PxtnContext();
 	~PxtnContext() override;
 };

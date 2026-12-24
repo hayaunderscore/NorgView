@@ -72,6 +72,7 @@ b_embed(${PROJECT_NAME} resources/icon.png)
 b_embed(${PROJECT_NAME} resources/default.wdb)
 b_embed(${PROJECT_NAME} resources/unifont.otf)
 b_embed(${PROJECT_NAME} resources/background.png)
+b_embed(${PROJECT_NAME} resources/progress.png)
 
 # PiyoPiyo samples
 b_embed(${PROJECT_NAME} resources/piyopiyo/BASS1.wav)

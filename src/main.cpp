@@ -21,6 +21,7 @@
 #include <nfd.hpp>
 #include <raylib.h>
 #include <raymath.h>
+#include <rlgl.h>
 
 #define SCREEN_WIDTH					320
 #define SCREEN_HEIGHT					240
@@ -37,7 +38,7 @@
 #define PLAYLIST_DISPLAY_FORMAT			"= %s ="
 #define WINDOW_TITLE					"NorgView"
 
-#define PROGRESS_BAR_HEIGHT				5
+#define PROGRESS_BAR_HEIGHT				8
 
 static ma_device device;
 
@@ -92,6 +93,8 @@ static void updateText(const std::string& title)
 }
 
 static Texture2D pic;
+static Image defaultPic;
+static Texture2D progressPic;
 static bool lastLoadedIsPlaylist = false;
 
 static Texture2D updatePicture(const std::string& picPath)
@@ -100,13 +103,8 @@ static Texture2D updatePicture(const std::string& picPath)
 	// std::string picPath = GetApplicationDirectory() + std::string("background.png");
 	if (FileExists(picPath.c_str())) {
 		tex = LoadTexture(picPath.c_str());
-	}
-	if (!IsTextureValid(tex)) {
-		auto picMem = b::embed<"resources/background.png">().vec();
-		Image img = LoadImageFromMemory(".png", picMem.data(), picMem.size());
-		tex = LoadTextureFromImage(img);
-		UnloadImage(img);
-		TraceLog(LOG_INFO, "not found");
+	} else {
+		tex = LoadTextureFromImage(defaultPic);
 	}
 	return tex;
 }
@@ -119,6 +117,8 @@ static int loadSong(const char* path)
 
 	ma_mutex_lock(&mutex);
 
+	loadedSong = false;
+
 	// Initialize any contexts we need atm
 	if (ext == ".org") {
 		if (currentContext->getContextType() != MusicContext::Type::CONTEXT_ORGANYA)
@@ -126,7 +126,6 @@ static int loadSong(const char* path)
 		currentPlaylist.reset(new Playlist(currentContext));
 		int err = currentContext->loadFile(path);
 		if (err != ORG_RESULT_SUCCESS) {
-			loadedSong = false;
 			return 1;
 		}
 	} else if (ext == ".pmd") {
@@ -135,7 +134,6 @@ static int loadSong(const char* path)
 		currentPlaylist.reset(new Playlist(currentContext));
 		int err = currentContext->loadFile(path);
 		if (err != 0) {
-			loadedSong = false;
 			return 1;
 		}
 	} else if (ext == ".ptcop") {
@@ -144,21 +142,17 @@ static int loadSong(const char* path)
 		currentPlaylist.reset(new Playlist(currentContext));
 		int err = currentContext->loadFile(path);
 		if (err != pxtnOK) {
-			loadedSong = false;
 			return 1;
 		}
 	} else if (ext == ".m3u" || ext == ".m3u8" || ext == ".p3u8") {
 		int err = currentPlaylist->loadPlaylist(path);
 		if (err != 0) {
-			loadedSong = false;
 			return 1;
 		}
 	} else {
 		TraceLog(LOG_ERROR, "Invalid file!");
 		return 1;
 	}
-
-	ma_mutex_unlock(&mutex);
 
 	loadedSong = true;
 	if (currentPlaylist->valid()) {
@@ -181,13 +175,15 @@ static int loadSong(const char* path)
 	auto title = currentPlaylist->valid() ? currentPlaylist->getCurrentSongName() : currentContext->getSongInfo().title;
 	updateText(title);
 
+	ma_mutex_unlock(&mutex);
+
 	return 0;
 }
 
-static void updatePlaylist(bool force = false)
+static void updatePlaylist(int force = 0)
 {
-	if (currentPlaylist->checkForNewSong() || force) {
-		int err = currentPlaylist->nextSong();
+	if (currentPlaylist->checkForNewSong() || (force != 0)) {
+		int err = currentPlaylist->nextSong(force == 0 ? 1 : force);
 		if (err > 0) {
 			currentContext->pause();
 			updateText("");
@@ -243,10 +239,14 @@ static volatile uint64_t write = 0;
 static void audio_callback(struct ma_device* device, void* out, const void* in, ma_uint32 len)
 {
 	ma_mutex_lock(&mutex);
-	if (currentPlaylist && currentPlaylist->valid())
-		currentPlaylist->callback(out, len);
-	else if (currentContext != nullptr)
-		currentContext->callback(out, len);
+	if (loadedSong) {
+		if (currentPlaylist && currentPlaylist->valid())
+			currentPlaylist->callback(out, len);
+		else if (currentContext != nullptr)
+			currentContext->callback(out, len);
+	} else {
+		memset(out, 0, len);
+	}
 	ma_mutex_unlock(&mutex);
 
 	short* samples = (short*)out;
@@ -257,6 +257,308 @@ static void audio_callback(struct ma_device* device, void* out, const void* in, 
 	}
 }
 
+static constexpr int SHORTCUT_LOAD = (ImGuiMod_Alt | ImGuiKey_L);
+static constexpr int SHORTCUT_CONTROL_MENU = (ImGuiMod_Alt | ImGuiKey_C);
+static constexpr int SHORTCUT_VOLUME = (ImGuiMod_Alt | ImGuiKey_V);
+static constexpr int SHORTCUT_ABOUT = (ImGuiMod_Alt | ImGuiKey_A);
+
+static constexpr int SHORTCUT_PLAYPAUSE = ImGuiKey_Space;
+static constexpr int SHORTCUT_REWIND = (ImGuiMod_Ctrl | ImGuiKey_R);
+static constexpr int SHORTCUT_NEXT_TRACK = (ImGuiMod_Ctrl | ImGuiKey_F);
+static constexpr int SHORTCUT_PREV_TRACK = (ImGuiMod_Ctrl | ImGuiKey_D);
+
+static void DrawUnderlineUnderFirstCharacter(const char* c)
+{
+	ImVec2 min = ImGui::GetItemRectMin();
+	ImVec2 max = ImGui::GetItemRectMax();
+	max.y = min.y = max.y - 2;
+	ImGuiStyle& style = ImGui::GetStyle();
+	min.x += style.FramePadding.x * 2;
+	max.x = min.x + ImGui::CalcTextSize(c).x;
+
+	ImGui::GetWindowDrawList()->AddLine(min, max, ImGui::GetColorU32(ImGuiCol_Text));
+}
+
+static void handleImGuiShortcuts(bool& open_controls, bool& open_volume)
+{
+	// Shortcuts
+	if (ImGui::Shortcut(SHORTCUT_LOAD, ImGuiInputFlags_RouteGlobal) && !isInFileSelection) {
+		fileSelectionFuture = std::async(std::launch::async, handleFileSelection);
+		isInFileSelection = true;
+	}
+	if (ImGui::Shortcut(SHORTCUT_VOLUME, ImGuiInputFlags_RouteGlobal))
+		open_volume = true;
+	if (ImGui::Shortcut(SHORTCUT_CONTROL_MENU, ImGuiInputFlags_RouteGlobal))
+		open_controls = true;
+	if (ImGui::Shortcut(SHORTCUT_ABOUT, ImGuiInputFlags_RouteGlobal))
+		aboutDialogShown = true;
+
+	if (ImGui::Shortcut(SHORTCUT_PLAYPAUSE, ImGuiInputFlags_RouteGlobal)) {
+		currentContext->isPaused() ? currentContext->play() : currentContext->pause();
+	}
+	if (ImGui::Shortcut(SHORTCUT_REWIND, ImGuiInputFlags_RouteGlobal)) {
+		if (currentPlaylist->valid())
+			currentPlaylist->setCurrentTrackPosition(0.0);
+		else
+			currentContext->seek(0.0);
+	}
+	if (ImGui::Shortcut(SHORTCUT_NEXT_TRACK, ImGuiInputFlags_RouteGlobal) && currentPlaylist->valid() && !currentPlaylist->ended())
+		updatePlaylist(1);
+	if (ImGui::Shortcut(SHORTCUT_PREV_TRACK, ImGuiInputFlags_RouteGlobal) && currentPlaylist->valid() && !currentPlaylist->ended())
+		updatePlaylist(-1);
+}
+
+static void handleImGuiInterface(bool& open_controls, bool& open_volume)
+{
+	bool check = currentContext.get() != nullptr;
+	if (currentPlaylist && currentPlaylist->valid())
+		check = !currentPlaylist->ended();
+
+	rlImGuiBegin();
+
+	handleImGuiShortcuts(open_controls, open_volume);
+
+	if (ImGui::BeginMainMenuBar()) {
+		if (ImGui::MenuItem("Load") && !isInFileSelection) {
+			fileSelectionFuture = std::async(std::launch::async, handleFileSelection);
+			isInFileSelection = true;
+		}
+		DrawUnderlineUnderFirstCharacter("L");
+		check = loadedSong;
+		if (currentPlaylist && currentPlaylist->valid())
+			check = !currentPlaylist->ended();
+		if (check) {
+			if (open_controls) {
+				ImGui::OpenPopup("Controls");
+				open_controls = false;
+			}
+			if (open_volume) {
+				ImGui::OpenPopup("Volume");
+				open_volume = false;
+			}
+			if (ImGui::BeginMenu("Controls")) {
+				if (ImGui::MenuItem("Rewind", "Ctrl+R")) {
+					if (currentPlaylist->valid())
+						currentPlaylist->setCurrentTrackPosition(0.0);
+					else
+						currentContext->seek(0.0);
+				}
+				ImGui::SetItemDefaultFocus();
+				ImGui::PushID("TogglePlayback");
+				if (currentContext->isPaused()) {
+					if (ImGui::MenuItem("Play", "Space")) {
+						currentContext->play();
+					}
+				} else {
+					if (ImGui::MenuItem("Pause", "Space")) {
+						currentContext->pause();
+					}
+				}
+
+				ImGui::PopID();
+				if (currentPlaylist && currentPlaylist->valid() && !currentPlaylist->ended()) {
+					if (ImGui::MenuItem("Prev", "Ctrl+D")) {
+						updatePlaylist(-1);
+					}
+					if (ImGui::MenuItem("Next", "Ctrl+F")) {
+						updatePlaylist(1);
+					}
+				}
+				ImGui::EndMenu();
+			}
+			DrawUnderlineUnderFirstCharacter("C");
+			if (ImGui::BeginMenu("Volume")) {
+				DrawUnderlineUnderFirstCharacter("L");
+				ImGui::SliderInt("##vol", &volume, 0, 100);
+				ImGui::SetItemDefaultFocus();
+				ImGui::EndMenu();
+			}
+			DrawUnderlineUnderFirstCharacter("V");
+		}
+		if (ImGui::MenuItem("About")) {
+			aboutDialogShown = true;
+		}
+		DrawUnderlineUnderFirstCharacter("A");
+		ImGui::EndMainMenuBar();
+	}
+
+	if (aboutDialogShown) {
+		ImGui::OpenPopup("About");
+		aboutDialogShown = false;
+	}
+
+	if (ImGui::BeginPopupModal("About", NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
+		ImGui::Text(aboutText);
+		ImGui::SeparatorText("Libraries");
+		ImGui::Text(creditsText);
+		ImGui::SetItemDefaultFocus();
+		if (ImGui::Button("OK"))
+			ImGui::CloseCurrentPopup();
+		ImGui::EndPopup();
+	}
+
+	rlImGuiEnd();
+}
+
+static void drawWaveform(uint64_t trig)
+{
+	static float view[ORGANYA_DRAW_SIZE];
+
+	int cols = SCREEN_WIDTH;
+	static Vector2 pts[SCREEN_WIDTH * 2 + 1];
+	int n = 0;
+	const float centerY = SCREEN_HEIGHT / 2.0;
+
+	for (size_t c = 0; c < cols; c++) {
+		uint64_t a = trig + (c * ORGANYA_DRAW_SIZE / cols);
+		uint64_t b = trig + ((c + 1) * ORGANYA_DRAW_SIZE / cols);
+		if (b == a)
+			b = a + 1;
+		float low = 1e9f, high = -1e9f;
+		for (size_t i = a; i < b; i++) {
+			float v = visualBuffer[i & (ORGANYA_VIEW_SIZE - 1)];
+			if (v < low)
+				low = v;
+			if (v > high)
+				high = v;
+		}
+		pts[n++] = { (float)c, centerY - low * ORGANYA_VISUALIZER_AMPLITUDE };
+		pts[n++] = { (float)c, centerY - high * ORGANYA_VISUALIZER_AMPLITUDE };
+	}
+	DrawLineStrip(pts, n, BLUE);
+}
+
+static const Color PXTONE_GREEN = GetColor(0x00f080ff);
+static const Color PXTONE_LIGHTER_GREEN = GetColor(0x7dd4abff);
+static const Color PXTONE_DARK_GREEN = GetColor(0x007840ff);
+
+static void render(Rectangle seekRect, bool draggingSeekBar, uint64_t trig)
+{
+	bool check = currentContext.get() != nullptr;
+	if (currentPlaylist && currentPlaylist->valid())
+		check = !currentPlaylist->ended();
+	float songDuration = currentPlaylist->valid() ? currentPlaylist->getCurrentTrackLength() : currentContext->getSongDuration();
+	float songPosition = currentPlaylist->valid() ? currentPlaylist->getCurrentTrackPosition() : currentContext->getCurrentTime();
+
+	ClearBackground(RAYWHITE);
+
+	rlPushMatrix();
+
+	// so we don't have to do this manually >:(
+	rlTranslatef(0.0, SCREEN_HEIGHT_PADDING, 0.0);
+
+	DrawTexturePro(pic, { 0, 0, (float)pic.width, (float)pic.height }, { 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT }, { 0 }, 0, WHITE);
+
+	BeginBlendMode(BLEND_SUBTRACT_COLORS);
+	// draw waveform
+	drawWaveform(trig);
+	EndBlendMode();
+
+	if (IsFontValid(fon)) {
+		if (!songTitleWithPrefix.empty()) {
+			DrawTextEx(fon, songTitleWithPrefix.c_str(), { 10 + 1, 10 + 1 }, 16, 0, BLUE);
+			DrawTextEx(fon, songTitleWithPrefix.c_str(), { 10, 10 }, 16, 0, BLACK);
+		}
+		if (!playlistTitleWithPrefix.empty()) {
+			DrawTextEx(fon, playlistTitleWithPrefix.c_str(), { 10 + 1, 10 + 1 + 16 }, 16, 0, BLUE);
+			DrawTextEx(fon, playlistTitleWithPrefix.c_str(), { 10, 10 + 16 }, 16, 0, BLACK);
+		}
+	}
+
+	// TODO new seek bar
+	DrawTexture(progressPic, 0, SCREEN_HEIGHT, WHITE);
+
+	seekRect.y -= SCREEN_HEIGHT_PADDING;
+	if (check && songDuration > 0) {
+		float fullWidth = seekRect.width;
+		// DrawRectangleRec(seekRect, PXTONE_GREEN);
+		// actual progress
+		int progress = (songPosition / songDuration) * seekRect.width;
+		Color color = PXTONE_GREEN;
+		if (draggingSeekBar) {
+			color = PXTONE_LIGHTER_GREEN;
+			progress = GetMouseX();
+			progress = Clamp(progress, 0, seekRect.width);
+		}
+		seekRect.width = progress;
+		DrawRectangleRec(seekRect, color);
+		// display loop point
+		if (currentContext->getLoopPoint() > 0 && !currentPlaylist->valid()) {
+			int pos = (currentContext->getLoopPoint() / songDuration) * fullWidth;
+			DrawLine(seekRect.x + pos, seekRect.y, seekRect.x + pos, seekRect.y + seekRect.height, PXTONE_DARK_GREEN);
+		}
+	}
+
+	rlPopMatrix();
+}
+
+static void update()
+{
+	static bool dragging = false;
+	static bool open_controls = false;
+	static bool open_volume = false;
+
+	if (lastVolume != volume) {
+		lastVolume = volume;
+		ma_device_set_master_volume(&device, volume / 100.0f);
+	}
+
+	if (currentPlaylist && currentPlaylist->valid()) {
+		updatePlaylist();
+	}
+
+	monitorSongDropping();
+
+	if (isInFileSelection && fileSelectionFuture.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
+		std::string result = fileSelectionFuture.get();
+		if (!result.empty())
+			loadSong(result.c_str());
+		isInFileSelection = false;
+	}
+
+	// Handle waveform setup code
+	const uint64_t slack = ORGANYA_DRAW_SIZE / 2;
+	uint64_t end = write;
+	uint64_t start = end - ORGANYA_DRAW_SIZE - slack;
+
+	// stabilize the display
+	uint64_t trig = start;
+	for (size_t i = start; i < end - slack; i++) {
+		float a = visualBuffer[i & (ORGANYA_VIEW_SIZE - 1)];
+		float b = visualBuffer[(i + 1) & (ORGANYA_VIEW_SIZE - 1)];
+		if (a <= 0.0f && b > 0.0f) {
+			trig = i;
+			break;
+		}
+	}
+
+	Rectangle musicPosRect = { 1, SCREEN_HEIGHT_PADDING + SCREEN_HEIGHT + 1, SCREEN_WIDTH - 2, PROGRESS_BAR_HEIGHT - 2 };
+	float songDuration = currentPlaylist->valid() ? currentPlaylist->getCurrentTrackLength() : currentContext->getSongDuration();
+	float songPosition = currentPlaylist->valid() ? currentPlaylist->getCurrentTrackPosition() : currentContext->getCurrentTime();
+	bool check = currentContext.get() != nullptr;
+	if (currentPlaylist && currentPlaylist->valid())
+		check = !currentPlaylist->ended();
+
+	if (check && CheckCollisionPointRec(GetMousePosition(), musicPosRect)) {
+		if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+			dragging = true;
+	}
+	if (check) {
+		if (dragging && (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) || IsMouseButtonUp(MOUSE_BUTTON_LEFT))) {
+			dragging = false;
+
+			float position = GetMouseX();
+			position = (Clamp(position, 0, musicPosRect.width) / musicPosRect.width) * songDuration;
+			currentPlaylist->valid() ? currentPlaylist->setCurrentTrackPosition(position) : currentContext->seek(position);
+		}
+	}
+
+	BeginDrawing();
+	render(musicPosRect, dragging, trig);
+	handleImGuiInterface(open_controls, open_volume);
+	EndDrawing();
+}
+
 int main(void)
 {
 	ma_device_config config;
@@ -264,13 +566,16 @@ int main(void)
 	NFD_Init();
 
 	// SetConfigFlags(FLAG_VSYNC_HINT);
-	InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT + SCREEN_HEIGHT_PADDING, WINDOW_TITLE);
+	InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT + SCREEN_HEIGHT_PADDING + PROGRESS_BAR_HEIGHT, WINDOW_TITLE);
 
 	SetDisplayPropertiesFromRaylib();
 
 	auto iconMem = b::embed<"resources/icon.png">().vec();
 	Image icon = LoadImageFromMemory(".png", iconMem.data(), iconMem.size());
 	SetWindowIcon(icon);
+
+	auto picMem = b::embed<"resources/background.png">().vec();
+	defaultPic = LoadImageFromMemory(".png", picMem.data(), picMem.size());
 
 	lastDirectory = GetApplicationDirectory();
 	// InitAudioDevice();
@@ -299,210 +604,27 @@ int main(void)
 	// Init le picture
 	pic = updatePicture(GetApplicationDirectory() + std::string("background.png"));
 
+	auto m = b::embed<"resources/progress.png">().vec();
+	Image pImg = LoadImageFromMemory(".png", m.data(), m.size());
+	progressPic = LoadTextureFromImage(pImg);
+	UnloadImage(pImg);
+
 	rlImGuiSetup(true);
 	ImGui::GetIO().IniFilename = NULL;
 
 	SetTargetFPS(60);
 
-	float view[ORGANYA_DRAW_SIZE];
-	bool dragging = false;
-
 	while (!WindowShouldClose()) {
-		if (lastVolume != volume) {
-			lastVolume = volume;
-			ma_device_set_master_volume(&device, volume / 100.0f);
-		}
-
-		if (currentPlaylist && currentPlaylist->valid()) {
-			updatePlaylist();
-		}
-
-		monitorSongDropping();
-
-		if (isInFileSelection && fileSelectionFuture.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
-			std::string result = fileSelectionFuture.get();
-			if (!result.empty())
-				loadSong(result.c_str());
-			isInFileSelection = false;
-		}
-
-		const uint64_t slack = ORGANYA_DRAW_SIZE / 2;
-		uint64_t end = write;
-		uint64_t start = end - ORGANYA_DRAW_SIZE - slack;
-
-		// stabilize the display
-		uint64_t trig = start;
-		for (size_t i = start; i < end - slack; i++) {
-			float a = visualBuffer[i & (ORGANYA_VIEW_SIZE - 1)];
-			float b = visualBuffer[(i + 1) & (ORGANYA_VIEW_SIZE - 1)];
-			if (a <= 0.0f && b > 0.0f) {
-				trig = i;
-				break;
-			}
-		}
-
-		// Determine seek positions n such
-		Rectangle musicPosRect = { 0, SCREEN_HEIGHT_PADDING + SCREEN_HEIGHT - PROGRESS_BAR_HEIGHT, SCREEN_WIDTH, PROGRESS_BAR_HEIGHT };
-		float songDuration = currentPlaylist->valid() ? currentPlaylist->getCurrentTrackLength() : currentContext->getSongDuration();
-		float songPosition = currentPlaylist->valid() ? currentPlaylist->getCurrentTrackPosition() : currentContext->getCurrentTime();
-		bool check = currentContext.get() != nullptr;
-		if (currentPlaylist && currentPlaylist->valid())
-			check = !currentPlaylist->ended();
-
-		if (check && songDuration > 0) {
-			if (CheckCollisionPointRec(GetMousePosition(), musicPosRect)) {
-				if (IsMouseButtonDown(MOUSE_LEFT_BUTTON)) {
-					dragging = true;
-				}
-			}
-			if (dragging) {
-				if (IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
-					// seek to probable position
-					float position = musicPosRect.x + GetMouseX();
-					position = Clamp(position, musicPosRect.x, musicPosRect.width) / musicPosRect.width;
-					if (currentPlaylist->valid()) {
-						position *= songDuration;
-						currentPlaylist->setCurrentTrackPosition(position);
-					} else {
-						position *= songDuration;
-						currentContext->seek(position);
-					}
-					dragging = false;
-				}
-			}
-		}
-
-		BeginDrawing();
-
-		ClearBackground(RAYWHITE);
-
-		DrawTexturePro(pic, { 0, 0, (float)pic.width, (float)pic.height }, { 0, SCREEN_HEIGHT_PADDING, SCREEN_WIDTH, SCREEN_HEIGHT }, { }, 0.0, WHITE);
-
-		BeginBlendMode(BLEND_SUBTRACT_COLORS);
-
-		int cols = SCREEN_WIDTH;
-		static Vector2 pts[SCREEN_WIDTH * 2 + 1];
-		int n = 0;
-		const float centerY = SCREEN_HEIGHT / 2.0 + SCREEN_HEIGHT_PADDING;
-
-		for (size_t c = 0; c < cols; c++) {
-			uint64_t a = trig + (c * ORGANYA_DRAW_SIZE / cols);
-			uint64_t b = trig + ((c + 1) * ORGANYA_DRAW_SIZE / cols);
-			if (b == a)
-				b = a + 1;
-			float low = 1e9f, high = -1e9f;
-			for (size_t i = a; i < b; i++) {
-				float v = visualBuffer[i & (ORGANYA_VIEW_SIZE - 1)];
-				if (v < low)
-					low = v;
-				if (v > high)
-					high = v;
-			}
-			pts[n++] = { (float)c, centerY - low * ORGANYA_VISUALIZER_AMPLITUDE };
-			pts[n++] = { (float)c, centerY - high * ORGANYA_VISUALIZER_AMPLITUDE };
-		}
-		DrawLineStrip(pts, n, BLUE);
-
-		// progress bar lol!
-		if (check && songDuration > 0) {
-			DrawRectangleRec(musicPosRect, ColorAlpha(BLUE, 0.5f));
-			// display loop point
-			if (currentContext->getLoopPoint() > 0 && !currentPlaylist->valid()) {
-				int pos = (currentContext->getLoopPoint() / songDuration) * SCREEN_WIDTH;
-				DrawLine(pos, SCREEN_HEIGHT_PADDING + SCREEN_HEIGHT - PROGRESS_BAR_HEIGHT, pos, SCREEN_HEIGHT_PADDING + SCREEN_HEIGHT, ORANGE);
-			}
-			// actually set progress
-			int progress = (songPosition / songDuration) * SCREEN_WIDTH;
-			Color color = BLUE;
-			if (dragging) {
-				color = WHITE;
-				progress = musicPosRect.x + GetMouseX();
-				progress = Clamp(progress, musicPosRect.x, musicPosRect.width);
-			}
-			musicPosRect.width = progress;
-			DrawRectangleRec(musicPosRect, color);
-		}
-
-		EndBlendMode();
-
-		if (IsFontValid(fon)) {
-			if (!songTitleWithPrefix.empty()) {
-				DrawTextEx(fon, songTitleWithPrefix.c_str(), { 10 + 1, SCREEN_HEIGHT_PADDING + 10 + 1 }, 16, 0, BLUE);
-				DrawTextEx(fon, songTitleWithPrefix.c_str(), { 10, SCREEN_HEIGHT_PADDING + 10 }, 16, 0, BLACK);
-			}
-			if (!playlistTitleWithPrefix.empty()) {
-				DrawTextEx(fon, playlistTitleWithPrefix.c_str(), { 10 + 1, SCREEN_HEIGHT_PADDING + 10 + 1 + 16 }, 16, 0, BLUE);
-				DrawTextEx(fon, playlistTitleWithPrefix.c_str(), { 10, SCREEN_HEIGHT_PADDING + 10 + 16 }, 16, 0, BLACK);
-			}
-		}
-
-		rlImGuiBegin();
-
-		if (ImGui::BeginMainMenuBar()) {
-			if (ImGui::MenuItem("Load") && !isInFileSelection) {
-				fileSelectionFuture = std::async(std::launch::async, handleFileSelection);
-				isInFileSelection = true;
-			}
-			check = loadedSong;
-			if (currentPlaylist && currentPlaylist->valid())
-				check = !currentPlaylist->ended();
-			if (check) {
-				if (ImGui::BeginMenu("Controls")) {
-					if (ImGui::MenuItem("Rewind")) {
-						if (currentPlaylist->valid())
-							currentPlaylist->setCurrentTrackPosition(0.0);
-						else
-							currentContext->seek(0.0);
-					}
-					if (ImGui::MenuItem("Play")) {
-						currentContext->play();
-					}
-					if (ImGui::MenuItem("Pause")) {
-						currentContext->pause();
-					}
-					if (currentPlaylist && currentPlaylist->valid()) {
-						if (ImGui::MenuItem("Next")) {
-							updatePlaylist(true);
-						}
-					}
-					ImGui::EndMenu();
-				}
-				if (ImGui::BeginMenu("Volume")) {
-					ImGui::SliderInt("##vol", &volume, 0, 100);
-					ImGui::EndMenu();
-				}
-			}
-			if (ImGui::MenuItem("About")) {
-				aboutDialogShown = true;
-			}
-			ImGui::EndMainMenuBar();
-		}
-
-		if (aboutDialogShown) {
-			ImGui::OpenPopup("About");
-			aboutDialogShown = false;
-		}
-
-		if (ImGui::BeginPopupModal("About", NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
-			ImGui::Text(aboutText);
-			ImGui::SeparatorText("Libraries");
-			ImGui::Text(creditsText);
-			ImGui::SetItemDefaultFocus();
-			if (ImGui::Button("OK"))
-				ImGui::CloseCurrentPopup();
-			ImGui::EndPopup();
-		}
-
-		rlImGuiEnd();
-
-		EndDrawing();
+		update();
 	}
 
 	rlImGuiShutdown();
 	if (IsFontValid(fon))
 		UnloadFont(fon);
 	UnloadImage(icon);
+	UnloadImage(defaultPic);
 	UnloadTexture(pic);
+	UnloadTexture(progressPic);
 	// CloseAudioDevice();
 	ma_mutex_uninit(&mutex);
 	ma_device_uninit(&device);

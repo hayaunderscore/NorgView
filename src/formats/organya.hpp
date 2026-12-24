@@ -14,9 +14,11 @@ public:
 	void pause(void) override;
 	void callback(void* samples, uint32_t len) override;
 	int loadFile(const char* path) override;
+
 	float getCurrentTime() override;
 	float getSongDuration() override;
 	float getLoopPoint() override;
+	bool isPaused() override;
 
 	OrganyaContext();
 	~OrganyaContext() override;

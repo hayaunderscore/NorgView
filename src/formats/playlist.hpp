@@ -37,7 +37,8 @@ private:
 
 public:
 	int loadPlaylist(const char* path);
-	int nextSong(int position = -1);
+	int nextSong(int increment = 1);
+	int setSong(unsigned int position = 0);
 	const std::string getCurrentSongName() const;
 	const std::string& getPlaylistName() const;
 	const std::string& getPlaylistPath() const;

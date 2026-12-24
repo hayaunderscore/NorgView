@@ -291,6 +291,11 @@ void PiyoPiyoContext::play()
 	paused = false;
 }
 
+bool PiyoPiyoContext::isPaused()
+{
+	return paused;
+}
+
 float PiyoPiyoContext::getCurrentTime()
 {
 	const uint32_t samplesPerTick = sampleRate * millisPerTick / 1000;

@@ -117,6 +117,11 @@ void PxtnContext::play()
 	pxtnPlaying = true;
 }
 
+bool PxtnContext::isPaused()
+{
+	return !pxtnPlaying;
+}
+
 void PxtnContext::callback(void* samples, uint32_t len)
 {
 	// This is such a stupid way of handling audio callbacks Pixel
