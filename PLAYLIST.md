@@ -43,3 +43,10 @@ Usage: `#LOOPCOUNT:4`
 Sets the fade length, in seconds. Default is 2 seconds.
 
 Usage: `#FADELENGTH:4.0`
+
+## `#ALBUMCOVER`
+
+Sets the path to the "album cover", for use as a background for that specific playlist. 
+Uses `album.png` by default. If it doesn't exist, the default background is used instead.
+
+Usage `#ALBUMCOVER:ame.png`
