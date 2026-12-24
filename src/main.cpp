@@ -228,13 +228,15 @@ static std::string handleFileSelection()
 	return "";
 }
 
-constexpr const char* aboutText = "NorgView\n" BUILD_DATE "\n"
-								  "by Ellen32G";
+constexpr const char* aboutText = WINDOW_TITLE "\n" BUILD_DATE "\n"
+											   "by Ellen32G\n"
+											   "Original OrgView by Studio Pixel";
 constexpr const char* creditsText = "raylib\n"
 									"miniaudio\n"
 									"Dear ImGui\n"
-									"nativefiledialog\n"
-									"organya.h";
+									"nativefiledialog-extended\n"
+									"organya.h\n"
+									"pxtone";
 
 static bool aboutDialogShown = false;
 static float s16tof32 = 1.0 / 32767.0;
@@ -280,7 +282,10 @@ static void DrawUnderlineUnderFirstCharacter(const char* c)
 	min.x += style.FramePadding.x * 2;
 	max.x = min.x + ImGui::CalcTextSize(c).x;
 
-	ImGui::GetWindowDrawList()->AddLine(min, max, ImGui::GetColorU32(ImGuiCol_Text));
+	ImDrawList* drawList = ImGui::GetWindowDrawList();
+	drawList->Flags &= ~ImDrawListFlags_AntiAliasedLines;
+	drawList->AddLine(min, max, ImGui::GetColorU32(ImGuiCol_Text), 1.0f);
+	drawList->Flags |= ImDrawListFlags_AntiAliasedLines;
 }
 
 static void handleImGuiShortcuts(bool& open_controls, bool& open_volume)
@@ -622,9 +627,12 @@ int main(void)
 	style.Colors[ImGuiCol_MenuBarBg] = rlImGuiColors::Convert(PXTONE_GRAY);
 	style.Colors[ImGuiCol_PopupBg] = rlImGuiColors::Convert(PXTONE_GRAY);
 	style.Colors[ImGuiCol_Text] = rlImGuiColors::Convert(PXTONE_TEXT);
-	style.Colors[ImGuiCol_HeaderHovered] = rlImGuiColors::Convert(PXTONE_DARK_BLUE);
-	style.Colors[ImGuiCol_Button] = rlImGuiColors::Convert(PXTONE_GRAY);
-	style.Colors[ImGuiCol_ButtonHovered] = rlImGuiColors::Convert(PXTONE_LIGHT_GRAY);
+	style.Colors[ImGuiCol_TextDisabled] = rlImGuiColors::Convert(PXTONE_AS_LIGHT_AS_THE_SUN_ITSELF_GRAY);
+	style.Colors[ImGuiCol_Header] = rlImGuiColors::Convert(PXTONE_DARK_BLUE);
+	style.Colors[ImGuiCol_HeaderHovered] = rlImGuiColors::Convert(PXTONE_LIGHT_GRAY);
+	style.Colors[ImGuiCol_HeaderActive] = rlImGuiColors::Convert(PXTONE_DARK_BLUE);
+	style.Colors[ImGuiCol_Button] = rlImGuiColors::Convert(PXTONE_LIGHT_GRAY);
+	style.Colors[ImGuiCol_ButtonHovered] = rlImGuiColors::Convert(PXTONE_AS_LIGHT_AS_THE_SUN_ITSELF_GRAY);
 	style.Colors[ImGuiCol_ButtonActive] = rlImGuiColors::Convert(PXTONE_DARK_BLUE);
 	style.Colors[ImGuiCol_Border] = rlImGuiColors::Convert(PXTONE_DARK_BLUE);
 	style.Colors[ImGuiCol_TitleBg] = rlImGuiColors::Convert(PXTONE_DARK_BLUE);
