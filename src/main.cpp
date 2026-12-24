@@ -46,6 +46,7 @@ static int lastVolume = 100;
 
 static float visualBuffer[ORGANYA_VIEW_SIZE] = { 0 };
 static bool loadedSong = false;
+static ma_mutex mutex;
 
 static Font fon;
 
@@ -116,6 +117,8 @@ static int loadSong(const char* path)
 
 	std::string ext = GetFileExtension(path);
 
+	ma_mutex_lock(&mutex);
+
 	// Initialize any contexts we need atm
 	if (ext == ".org") {
 		if (currentContext->getContextType() != MusicContext::Type::CONTEXT_ORGANYA)
@@ -154,6 +157,8 @@ static int loadSong(const char* path)
 		TraceLog(LOG_ERROR, "Invalid file!");
 		return 1;
 	}
+
+	ma_mutex_unlock(&mutex);
 
 	loadedSong = true;
 	if (currentPlaylist->valid()) {
@@ -237,10 +242,12 @@ static volatile uint64_t write = 0;
 
 static void audio_callback(struct ma_device* device, void* out, const void* in, ma_uint32 len)
 {
+	ma_mutex_lock(&mutex);
 	if (currentPlaylist && currentPlaylist->valid())
 		currentPlaylist->callback(out, len);
 	else if (currentContext != nullptr)
 		currentContext->callback(out, len);
+	ma_mutex_unlock(&mutex);
 
 	short* samples = (short*)out;
 	for (size_t i = 0; i < len; i++) {
@@ -286,6 +293,8 @@ int main(void)
 	}
 
 	ma_device_start(&device);
+
+	ma_mutex_init(&mutex);
 
 	// Init le picture
 	pic = updatePicture(GetApplicationDirectory() + std::string("background.png"));
@@ -495,6 +504,7 @@ int main(void)
 	UnloadImage(icon);
 	UnloadTexture(pic);
 	// CloseAudioDevice();
+	ma_mutex_uninit(&mutex);
 	ma_device_uninit(&device);
 	NFD_Quit();
 	CloseWindow();

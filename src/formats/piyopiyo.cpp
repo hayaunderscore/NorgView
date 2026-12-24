@@ -55,9 +55,7 @@ constexpr static T clamp(T val, T min, T max)
 
 [[gnu::hot]] void PiyoPiyoContext::render(short* samples, uint32_t sampleCount)
 {
-	std::unique_lock<std::mutex> lock(mutex, std::try_to_lock);
-
-	if (!lock.owns_lock() || !loaded) {
+	if (!loaded) {
 		memset(samples, 0, sampleCount);
 		return;
 	}
@@ -165,8 +163,6 @@ constexpr static T clamp(T val, T min, T max)
 bool PiyoPiyoContext::load(std::function<bool(void* data, unsigned int len)> reader)
 {
 	loaded = false;
-
-	std::lock_guard lock(mutex);
 
 	char magic[3];
 	char ignored[5];

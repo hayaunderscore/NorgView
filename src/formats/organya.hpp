@@ -2,13 +2,11 @@
 
 #include "../thirdparty/organya.h"
 #include "context.hpp"
-#include <mutex>
 #include <raylib.h>
 
 class OrganyaContext : public MusicContext {
 private:
 	organya_context context;
-	std::mutex mutex;
 
 public:
 	void seek(float time) override;
