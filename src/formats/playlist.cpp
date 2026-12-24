@@ -15,7 +15,7 @@ Playlist::Playlist(std::shared_ptr<MusicContext> ctx)
 
 void Playlist::handleComments(std::string line)
 {
-	const std::string token = line.substr(line.find(":") + 1);
+	std::string token = line.substr(line.find(":") + 1);
 
 	if (line.starts_with("#DISPLAYTITLE:")) {
 		lastDisplayInfo = token;
@@ -25,6 +25,13 @@ void Playlist::handleComments(std::string line)
 		loopCount = std::stoi(token);
 	} else if (line.starts_with("#FADELENGTH:")) {
 		fade = std::stof(token);
+	} else if (line.starts_with("#ALBUMCOVER:")) {
+		if (!IsPathAbsolute(token.c_str())) {
+			token = GetDirectoryPath(playlistPath.c_str()) + std::string("/") + token;
+		}
+		if (!FileExists(token.c_str()))
+			TraceLog(LOG_WARNING, "PLAYLIST: Playlist album cover doesn't actually exist!");
+		albumPicturePath = token;
 	}
 }
 
@@ -60,6 +67,9 @@ int Playlist::loadPlaylist(const char* path)
 		TraceLog(LOG_INFO, "PLAYLIST: Failed to open playlist!");
 		return 1;
 	}
+
+	playlistPath = path;
+	albumPicturePath = GetDirectoryPath(playlistPath.c_str()) + std::string("/") + "album.png";
 
 	std::string line;
 	while (std::getline(file, line)) {
@@ -161,7 +171,7 @@ int Playlist::nextSong(int position)
 	return 0;
 }
 
-std::string Playlist::getCurrentSongName() const
+const std::string Playlist::getCurrentSongName() const
 {
 	if (tracks.empty())
 		return "";
@@ -169,9 +179,19 @@ std::string Playlist::getCurrentSongName() const
 	return tracks[currentTrack].title.empty() ? context->getSongInfo().title : tracks[currentTrack].title;
 }
 
-std::string Playlist::getPlaylistName() const
+const std::string& Playlist::getPlaylistName() const
 {
 	return playlistName;
+}
+
+const std::string& Playlist::getPlaylistPath() const
+{
+	return playlistPath;
+}
+
+const std::string& Playlist::getAlbumPath() const
+{
+	return albumPicturePath;
 }
 
 uint64_t Playlist::getCurrentTrackPosition() const

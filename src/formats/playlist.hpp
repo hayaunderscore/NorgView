@@ -17,6 +17,9 @@ class Playlist {
 private:
 	std::string playlistName;
 	std::string lastDisplayInfo;
+	std::string playlistPath;
+	std::string albumPicturePath;
+
 	int loopCount = 2;
 	float fade = 4.0;
 
@@ -35,8 +38,10 @@ private:
 public:
 	int loadPlaylist(const char* path);
 	int nextSong(int position = -1);
-	std::string getCurrentSongName() const;
-	std::string getPlaylistName() const;
+	const std::string getCurrentSongName() const;
+	const std::string& getPlaylistName() const;
+	const std::string& getPlaylistPath() const;
+	const std::string& getAlbumPath() const;
 	void unloadPlaylist();
 
 	void callback(void* samples, uint32_t len);
@@ -47,6 +52,7 @@ public:
 
 	bool valid() const;
 	bool ended() const;
+
 	void updateContext(std::shared_ptr<MusicContext> ctx);
 	std::shared_ptr<MusicContext> getContext();
 

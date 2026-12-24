@@ -90,8 +90,30 @@ static void updateText(const std::string& title)
 	SetWindowTitle((WINDOW_TITLE + std::string(" - ") + title).c_str());
 }
 
+static Texture2D pic;
+static bool lastLoadedIsPlaylist = false;
+
+static Texture2D updatePicture(const std::string& picPath)
+{
+	Texture2D tex;
+	// std::string picPath = GetApplicationDirectory() + std::string("background.png");
+	if (FileExists(picPath.c_str())) {
+		tex = LoadTexture(picPath.c_str());
+	}
+	if (!IsTextureValid(tex)) {
+		auto picMem = b::embed<"resources/background.png">().vec();
+		Image img = LoadImageFromMemory(".png", picMem.data(), picMem.size());
+		tex = LoadTextureFromImage(img);
+		UnloadImage(img);
+		TraceLog(LOG_INFO, "not found");
+	}
+	return tex;
+}
+
 static int loadSong(const char* path)
 {
+	lastLoadedIsPlaylist = currentPlaylist->valid();
+
 	std::string ext = GetFileExtension(path);
 
 	// Initialize any contexts we need atm
@@ -136,9 +158,19 @@ static int loadSong(const char* path)
 	loadedSong = true;
 	if (currentPlaylist->valid()) {
 		currentContext = currentPlaylist->getContext();
+		if (FileExists(currentPlaylist->getAlbumPath().c_str())) {
+			if (IsTextureValid(pic))
+				UnloadTexture(pic);
+			pic = updatePicture(currentPlaylist->getAlbumPath());
+		}
 	} else {
 		currentContext->play();
 		currentPlaylist->updateContext(currentContext);
+		if (lastLoadedIsPlaylist) {
+			if (IsTextureValid(pic))
+				UnloadTexture(pic);
+			pic = updatePicture(GetApplicationDirectory() + std::string("background.png"));
+		}
 	}
 
 	auto title = currentPlaylist->valid() ? currentPlaylist->getCurrentSongName() : currentContext->getSongInfo().title;
@@ -256,17 +288,7 @@ int main(void)
 	ma_device_start(&device);
 
 	// Init le picture
-	Texture2D pic = { };
-	std::string picPath = GetApplicationDirectory() + std::string("background.png");
-	if (FileExists(picPath.c_str())) {
-		pic = LoadTexture(picPath.c_str());
-	}
-	if (!IsTextureValid(pic)) {
-		auto picMem = b::embed<"resources/background.png">().vec();
-		Image img = LoadImageFromMemory(".png", picMem.data(), picMem.size());
-		pic = LoadTextureFromImage(img);
-		UnloadImage(img);
-	}
+	pic = updatePicture(GetApplicationDirectory() + std::string("background.png"));
 
 	rlImGuiSetup(true);
 	ImGui::GetIO().IniFilename = NULL;
