@@ -1,15 +1,19 @@
+#include <cfloat>
 #include <chrono>
 #include <cstdint>
 #include <future>
 
+#include "colors.hpp"
 #include "formats/context.hpp"
 #include "formats/organya.hpp"
 #include "formats/piyopiyo.hpp"
 #include "formats/playlist.hpp"
 #include "formats/pxtone.hpp"
 #include "pxtnError.h"
+
 #include "thirdparty/imgui/imgui.h"
 #include "thirdparty/imgui/rlImGui.h"
+#include "thirdparty/imgui/rlImGuiColors.h"
 
 #include "thirdparty/miniaudio.h"
 #include "thirdparty/organya.h"
@@ -291,7 +295,7 @@ static void handleImGuiShortcuts(bool& open_controls, bool& open_volume)
 	if (ImGui::Shortcut(SHORTCUT_CONTROL_MENU, ImGuiInputFlags_RouteGlobal))
 		open_controls = true;
 	if (ImGui::Shortcut(SHORTCUT_ABOUT, ImGuiInputFlags_RouteGlobal))
-		aboutDialogShown = true;
+		aboutDialogShown = !aboutDialogShown;
 
 	if (ImGui::Shortcut(SHORTCUT_PLAYPAUSE, ImGuiInputFlags_RouteGlobal)) {
 		currentContext->isPaused() ? currentContext->play() : currentContext->pause();
@@ -384,16 +388,24 @@ static void handleImGuiInterface(bool& open_controls, bool& open_volume)
 
 	if (aboutDialogShown) {
 		ImGui::OpenPopup("About");
-		aboutDialogShown = false;
+		// aboutDialogShown = false;
 	}
 
-	if (ImGui::BeginPopupModal("About", NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
+	if (ImGui::BeginPopupModal("About", &aboutDialogShown, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
 		ImGui::Text(aboutText);
 		ImGui::SeparatorText("Libraries");
 		ImGui::Text(creditsText);
 		ImGui::SetItemDefaultFocus();
-		if (ImGui::Button("OK"))
+
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+		ImGui::PushStyleColor(ImGuiCol_Border, rlImGuiColors::Convert(PXTONE_DARK_BLUE));
+		if (ImGui::Button("OK", ImVec2(-FLT_MIN, 0.0f))) {
 			ImGui::CloseCurrentPopup();
+			aboutDialogShown = false;
+		}
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar();
+
 		ImGui::EndPopup();
 	}
 
@@ -427,10 +439,6 @@ static void drawWaveform(uint64_t trig)
 	}
 	DrawLineStrip(pts, n, BLUE);
 }
-
-static const Color PXTONE_GREEN = GetColor(0x00f080ff);
-static const Color PXTONE_LIGHTER_GREEN = GetColor(0x7dd4abff);
-static const Color PXTONE_DARK_GREEN = GetColor(0x007840ff);
 
 static void render(Rectangle seekRect, bool draggingSeekBar, uint64_t trig)
 {
@@ -610,6 +618,22 @@ int main(void)
 	UnloadImage(pImg);
 
 	rlImGuiSetup(true);
+	ImGuiStyle& style = ImGui::GetStyle();
+	style.Colors[ImGuiCol_MenuBarBg] = rlImGuiColors::Convert(PXTONE_GRAY);
+	style.Colors[ImGuiCol_PopupBg] = rlImGuiColors::Convert(PXTONE_GRAY);
+	style.Colors[ImGuiCol_Text] = rlImGuiColors::Convert(PXTONE_TEXT);
+	style.Colors[ImGuiCol_HeaderHovered] = rlImGuiColors::Convert(PXTONE_DARK_BLUE);
+	style.Colors[ImGuiCol_Button] = rlImGuiColors::Convert(PXTONE_GRAY);
+	style.Colors[ImGuiCol_ButtonHovered] = rlImGuiColors::Convert(PXTONE_LIGHT_GRAY);
+	style.Colors[ImGuiCol_ButtonActive] = rlImGuiColors::Convert(PXTONE_DARK_BLUE);
+	style.Colors[ImGuiCol_Border] = rlImGuiColors::Convert(PXTONE_DARK_BLUE);
+	style.Colors[ImGuiCol_TitleBg] = rlImGuiColors::Convert(PXTONE_DARK_BLUE);
+	style.Colors[ImGuiCol_TitleBgActive] = rlImGuiColors::Convert(PXTONE_DARK_BLUE);
+	style.Colors[ImGuiCol_FrameBg] = rlImGuiColors::Convert(PXTONE_DARK_BLUE);
+	style.Colors[ImGuiCol_FrameBgActive] = rlImGuiColors::Convert(PXTONE_DARK_BLUE);
+	style.Colors[ImGuiCol_FrameBgHovered] = rlImGuiColors::Convert(PXTONE_DARK_BLUE);
+	style.Colors[ImGuiCol_SliderGrab] = rlImGuiColors::Convert(PXTONE_GREEN);
+	style.Colors[ImGuiCol_SliderGrabActive] = rlImGuiColors::Convert(PXTONE_GREEN);
 	ImGui::GetIO().IniFilename = NULL;
 
 	SetTargetFPS(60);

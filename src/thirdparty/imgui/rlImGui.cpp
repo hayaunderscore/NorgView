@@ -470,7 +470,7 @@ void rlImGuiBeginInitImGui(void)
 #endif
 
     defaultConfig.PixelSnapH = true;
-    io.Fonts->AddFontDefaultVector(&defaultConfig);
+    io.Fonts->AddFontDefaultBitmap(&defaultConfig);
 }
 
 void rlImGuiSetup(bool dark)
