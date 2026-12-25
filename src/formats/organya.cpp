@@ -8,6 +8,16 @@
 
 static void organya_callback(void* samples, unsigned int len);
 
+uint64_t OrganyaContext::get_samples(float tick)
+{
+	return ((float)((tick * context.song.tempo_ms) / 1000.0f) * ORGANYA_SAMPLE_RATE);
+}
+
+float OrganyaContext::get_ticks(uint64_t samples)
+{
+	return (((float)samples / ORGANYA_SAMPLE_RATE) * 1000.0f) / context.song.tempo_ms;
+}
+
 OrganyaContext::OrganyaContext()
 {
 	contextType = CONTEXT_ORGANYA;
@@ -49,7 +59,7 @@ OrganyaContext::~OrganyaContext()
 
 void OrganyaContext::seek(float time)
 {
-	organya_context_seek(&context, time);
+	organya_context_seek(&context, get_ticks(time));
 }
 
 void OrganyaContext::pause()
@@ -86,15 +96,20 @@ void OrganyaContext::callback(void* samples, uint32_t len)
 
 float OrganyaContext::getCurrentTime()
 {
-	return (float)context.position;
+	return get_samples(context.position);
 }
 
 float OrganyaContext::getSongDuration()
 {
-	return (float)context.song.repeat_end;
+	return get_samples(context.song.repeat_end);
 }
 
 float OrganyaContext::getLoopPoint()
 {
-	return (float)context.song.repeat_start;
+	return get_samples(context.song.repeat_start);
+}
+
+float OrganyaContext::getBPM()
+{
+	return 60000.0f / (context.song.tempo_ms * context.song.steps);
 }

@@ -240,6 +240,8 @@ int PiyoPiyoContext::loadFile(const char* path)
 	songInfo.title = GetFileNameWithoutExt(path);
 	seek(0.0);
 
+	TraceLog(LOG_INFO, "%.f", getBPM());
+
 	fclose(f); // Somehow forgot to close this... oops
 	return 0;
 }
@@ -312,4 +314,10 @@ float PiyoPiyoContext::getLoopPoint()
 {
 	const uint32_t samplesPerTick = sampleRate * millisPerTick / 1000;
 	return repeatTick * samplesPerTick;
+}
+
+float PiyoPiyoContext::getBPM()
+{
+	// This can be annoyingly inconsistent.
+	return 60000.0f / (millisPerTick * 4);
 }

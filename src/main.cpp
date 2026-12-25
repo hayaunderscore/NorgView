@@ -1,5 +1,6 @@
 #include <cfloat>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <future>
 
@@ -179,12 +180,14 @@ static int loadSong(const char* path)
 		if (lastLoadedIsPlaylist) {
 			if (IsTextureValid(pic))
 				UnloadTexture(pic);
+			;
 			pic = updatePicture(GetApplicationDirectory() + std::string("background.png"));
 		}
 	}
 
 	auto title = currentPlaylist->valid() ? currentPlaylist->getCurrentSongName() : currentContext->getSongInfo().title;
 	updateText(title);
+	TraceLog(LOG_INFO, "BPM %.2f", currentContext->getBPM());
 
 	ma_mutex_unlock(&mutex);
 
@@ -405,6 +408,8 @@ static void handleImGuiInterface(bool& open_controls, bool& open_volume)
 				if (currentPlaylist && currentPlaylist->valid() && !currentPlaylist->ended())
 					currentPlaylist->setShuffle(conf.shuffle);
 			}
+			ImGui::Checkbox("Waveform", &conf.oscilloscope);
+			ImGui::Checkbox("Ripple", &conf.ripple);
 			ImGui::EndMenu();
 		}
 		DrawUnderlineUnderFirstCharacter("S");
@@ -443,6 +448,9 @@ static void handleImGuiInterface(bool& open_controls, bool& open_volume)
 
 static void drawWaveform(uint64_t trig)
 {
+	if (!conf.oscilloscope)
+		return;
+
 	static float view[ORGANYA_DRAW_SIZE];
 
 	int cols = SCREEN_WIDTH;
@@ -469,6 +477,44 @@ static void drawWaveform(uint64_t trig)
 	DrawLineStrip(pts, n, BLUE);
 }
 
+#define ORGANYA_RIPPLE_DIV	16.0f
+#define ORGANYA_RIPPLE_SNAP 0.25f
+
+static float snap(float value, float step)
+{
+	if (step == 0.0f)
+		return value;
+	return std::round(value / step) * step;
+}
+
+static void drawRipple()
+{
+	if (!conf.ripple)
+		return;
+
+	float songDuration = currentPlaylist->valid() ? currentPlaylist->getCurrentTrackLength() : currentContext->getSongDuration();
+	float songPosition = currentPlaylist->valid() ? currentPlaylist->getCurrentTrackPosition() : currentContext->getCurrentTime();
+	if (songPosition <= 0.0f)
+		return;
+
+	float v = visualBuffer[ORGANYA_VIEW_SIZE / 2];
+	Rectangle r = { 0, 0, SCREEN_WIDTH / ORGANYA_RIPPLE_DIV, SCREEN_HEIGHT };
+
+	r.height = Clamp(((v + 1) * 0.5f) * SCREEN_HEIGHT, 0.0, SCREEN_HEIGHT);
+	r.x = snap((songPosition / 44100.0f) * (currentContext->getBPM() / 60.0f), ORGANYA_RIPPLE_SNAP);
+	r.x = fmod(r.x * r.width, SCREEN_WIDTH);
+	r.y = SCREEN_HEIGHT - r.height;
+
+	// Take a part of the background and use that
+	Rectangle src = r;
+	src.x += SCREEN_WIDTH / ORGANYA_RIPPLE_DIV / 2.0f;
+
+	// TraceLog(LOG_INFO, "x %.2f y %.2f w %.2f h %.2f ", r.x, r.y, r.width, r.height);
+	//  TraceLog(LOG_INFO, "x %.2f y %.2f w %.2f h %.2f ", src.x, src.y, src.width, src.height);
+
+	DrawTexturePro(pic, src, r, { 0 }, 0.0, WHITE);
+}
+
 static void render(Rectangle seekRect, bool draggingSeekBar, uint64_t trig)
 {
 	bool check = currentContext.get() != nullptr;
@@ -485,6 +531,7 @@ static void render(Rectangle seekRect, bool draggingSeekBar, uint64_t trig)
 	rlTranslatef(0.0, SCREEN_HEIGHT_PADDING, 0.0);
 
 	DrawTexturePro(pic, { 0, 0, (float)pic.width, (float)pic.height }, { 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT }, { 0 }, 0, WHITE);
+	drawRipple();
 
 	BeginBlendMode(BLEND_SUBTRACT_COLORS);
 	// draw waveform

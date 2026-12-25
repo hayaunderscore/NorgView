@@ -32,7 +32,13 @@ bool Config::load(const std::string& path)
 	if (!f.read(ini))
 		return false;
 
-	shuffle = getBool(ini["general"]["shuffle"]);
+#define LOAD_VAR(var, s, v, f) ini[s][v].empty() ? var : f(ini[s][v])
+
+	LOAD_VAR(shuffle, "general", "shuffle", getBool);
+	LOAD_VAR(oscilloscope, "general", "oscilloscope", getBool);
+	LOAD_VAR(ripple, "general", "ripple", getBool);
+
+#undef LOAD_VAR
 
 	return true;
 }
@@ -43,6 +49,8 @@ bool Config::save()
 	mINI::INIStructure ini;
 
 	ini["general"]["shuffle"] = toBool(shuffle);
+	ini["general"]["oscilloscope"] = toBool(oscilloscope);
+	ini["general"]["ripple"] = toBool(ripple);
 
 	return f.write(ini);
 }

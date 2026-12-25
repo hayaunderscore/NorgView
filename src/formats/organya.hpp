@@ -2,11 +2,15 @@
 
 #include "../thirdparty/organya.h"
 #include "context.hpp"
+#include <cstdint>
 #include <raylib.h>
 
 class OrganyaContext : public MusicContext {
 private:
 	organya_context context;
+
+	uint64_t get_samples(float tick);
+	float get_ticks(uint64_t samples);
 
 public:
 	void seek(float time) override;
@@ -18,6 +22,7 @@ public:
 	float getCurrentTime() override;
 	float getSongDuration() override;
 	float getLoopPoint() override;
+	float getBPM() override;
 	bool isPaused() override;
 
 	OrganyaContext();

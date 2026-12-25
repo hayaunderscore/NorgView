@@ -211,3 +211,8 @@ float PxtnContext::getLoopPoint()
 {
 	return pxtn->moo_get_sampling_repeat();
 }
+
+float PxtnContext::getBPM()
+{
+	return pxtn->master->get_beat_tempo();
+}

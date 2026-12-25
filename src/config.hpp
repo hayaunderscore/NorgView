@@ -11,4 +11,6 @@ public:
 	bool save();
 
 	bool shuffle = false;
+	bool oscilloscope = true;
+	bool ripple = true;
 };
