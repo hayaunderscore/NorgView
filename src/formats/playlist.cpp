@@ -126,19 +126,20 @@ int Playlist::nextSong(int increment)
 
 int Playlist::setSong(unsigned int position)
 {
-	Track* track;
-
-	if (position < 0) {
-		position = 0;
-	}
-
-	if (position > tracks.size() - 1) {
+	if (shuffle) {
+		currentTrack = 0;
+		track = Playlist::getRandomSong();
+	} else {
+		if (position < 0) {
+			position = 0;
+		}
+		if (position > tracks.size() - 1) {
+			currentTrack = position;
+			return 1;
+		}
+		track = &tracks[position];
 		currentTrack = position;
-		return 1;
 	}
-
-	track = &tracks[position];
-	currentTrack = position;
 
 	// Initialize any contexts we need atm
 	std::string ext = GetFileExtension(track->path.c_str());
@@ -190,7 +191,7 @@ const std::string Playlist::getCurrentSongName() const
 	if (tracks.empty())
 		return "";
 	// Fallback to the context's song info title when the title specified is empty
-	return tracks[currentTrack].title.empty() ? context->getSongInfo().title : tracks[currentTrack].title;
+	return track->title.empty() ? context->getSongInfo().title : track->title;
 }
 
 const std::string& Playlist::getPlaylistName() const
@@ -275,4 +276,50 @@ void Playlist::updateContext(std::shared_ptr<MusicContext> ctx)
 std::shared_ptr<MusicContext> Playlist::getContext()
 {
 	return context;
+}
+
+void Playlist::generateBag()
+{
+	bag.clear();
+	for (auto& track : tracks) {
+		bag.push_back(&track);
+	}
+	for (size_t i = bag.size() - 1; i > 0; i--) {
+		size_t j = GetRandomValue(0, i);
+		Track* temp = bag[i];
+		bag[i] = bag[j];
+		bag[j] = temp;
+	}
+}
+
+const Track* Playlist::getRandomSong()
+{
+	if (bag.size() == 0) {
+		TraceLog(LOG_INFO, "PLAYLIST: Shuffling playlist...");
+		generateBag();
+	}
+	const Track* pick = bag[bag.size() - 1];
+	bag.pop_back();
+	return pick;
+}
+
+void Playlist::setShuffle(bool on)
+{
+	bool last = shuffle;
+	shuffle = on;
+	if (valid() && !ended()) {
+		if (!last && shuffle) { // Turned on shuffle
+			auto it = std::remove_if(bag.begin(), bag.end(), [&](Track* n) {
+				return &tracks[currentTrack] == n;
+			});
+			bag.erase(it, bag.end());
+		} else if (last && !shuffle) { // Turned off shuffle
+			for (size_t i = 0; i < tracks.size() - 1; i++) {
+				if (&tracks[i] == track) {
+					currentTrack = i;
+					break;
+				}
+			}
+		}
+	}
 }

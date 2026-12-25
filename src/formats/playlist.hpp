@@ -25,6 +25,7 @@ private:
 
 	std::shared_ptr<MusicContext> context;
 	std::vector<Track> tracks;
+	const Track* track;
 	int currentTrack = -1;
 
 	// Fade out logics
@@ -35,7 +36,15 @@ private:
 
 	void handleComments(std::string line);
 
+	bool shuffle = false;
+	std::vector<Track*> bag;
+
+	void generateBag();
+	const Track* getRandomSong();
+
 public:
+	void setShuffle(bool on);
+
 	int loadPlaylist(const char* path);
 	int nextSong(int increment = 1);
 	int setSong(unsigned int position = 0);

@@ -4,6 +4,7 @@
 #include <future>
 
 #include "colors.hpp"
+#include "config.hpp"
 #include "formats/context.hpp"
 #include "formats/organya.hpp"
 #include "formats/piyopiyo.hpp"
@@ -57,6 +58,7 @@ static Font fon;
 
 static std::shared_ptr<MusicContext> currentContext;
 static std::unique_ptr<Playlist> currentPlaylist;
+static Config conf;
 std::string songTitleWithPrefix;
 std::string playlistTitleWithPrefix;
 
@@ -159,6 +161,11 @@ static int loadSong(const char* path)
 	}
 
 	loadedSong = true;
+	currentPlaylist->setShuffle(conf.shuffle);
+	// Push a song change so that we can trigger shuffle
+	if (conf.shuffle && currentPlaylist->valid()) {
+		currentPlaylist->nextSong();
+	}
 	if (currentPlaylist->valid()) {
 		currentContext = currentPlaylist->getContext();
 		if (FileExists(currentPlaylist->getAlbumPath().c_str())) {
@@ -266,6 +273,7 @@ static void audio_callback(struct ma_device* device, void* out, const void* in, 
 static constexpr int SHORTCUT_LOAD = (ImGuiMod_Alt | ImGuiKey_L);
 static constexpr int SHORTCUT_CONTROL_MENU = (ImGuiMod_Alt | ImGuiKey_C);
 static constexpr int SHORTCUT_VOLUME = (ImGuiMod_Alt | ImGuiKey_V);
+static constexpr int SHORTCUT_SETTINGS = (ImGuiMod_Alt | ImGuiKey_S);
 static constexpr int SHORTCUT_ABOUT = (ImGuiMod_Alt | ImGuiKey_A);
 
 static constexpr int SHORTCUT_PLAYPAUSE = ImGuiKey_Space;
@@ -288,7 +296,7 @@ static void DrawUnderlineUnderFirstCharacter(const char* c)
 	drawList->Flags |= ImDrawListFlags_AntiAliasedLines;
 }
 
-static void handleImGuiShortcuts(bool& open_controls, bool& open_volume)
+static void handleImGuiShortcuts(bool& open_controls, bool& open_volume, bool& open_settings)
 {
 	// Shortcuts
 	if (ImGui::Shortcut(SHORTCUT_LOAD, ImGuiInputFlags_RouteGlobal) && !isInFileSelection) {
@@ -299,6 +307,8 @@ static void handleImGuiShortcuts(bool& open_controls, bool& open_volume)
 		open_volume = true;
 	if (ImGui::Shortcut(SHORTCUT_CONTROL_MENU, ImGuiInputFlags_RouteGlobal))
 		open_controls = true;
+	if (ImGui::Shortcut(SHORTCUT_SETTINGS, ImGuiInputFlags_RouteGlobal))
+		open_settings = true;
 	if (ImGui::Shortcut(SHORTCUT_ABOUT, ImGuiInputFlags_RouteGlobal))
 		aboutDialogShown = !aboutDialogShown;
 
@@ -325,7 +335,9 @@ static void handleImGuiInterface(bool& open_controls, bool& open_volume)
 
 	rlImGuiBegin();
 
-	handleImGuiShortcuts(open_controls, open_volume);
+	static bool open_settings = false;
+
+	handleImGuiShortcuts(open_controls, open_volume, open_settings);
 
 	if (ImGui::BeginMainMenuBar()) {
 		if (ImGui::MenuItem("Load") && !isInFileSelection) {
@@ -384,6 +396,18 @@ static void handleImGuiInterface(bool& open_controls, bool& open_volume)
 			}
 			DrawUnderlineUnderFirstCharacter("V");
 		}
+		if (open_settings) {
+			ImGui::OpenPopup("Settings");
+			open_settings = false;
+		}
+		if (ImGui::BeginMenu("Settings")) {
+			if (ImGui::Checkbox("Shuffle", &conf.shuffle)) {
+				if (currentPlaylist && currentPlaylist->valid() && !currentPlaylist->ended())
+					currentPlaylist->setShuffle(conf.shuffle);
+			}
+			ImGui::EndMenu();
+		}
+		DrawUnderlineUnderFirstCharacter("S");
 		if (ImGui::MenuItem("About")) {
 			aboutDialogShown = true;
 		}
@@ -581,6 +605,7 @@ int main(void)
 	// SetConfigFlags(FLAG_VSYNC_HINT);
 	InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT + SCREEN_HEIGHT_PADDING + PROGRESS_BAR_HEIGHT, WINDOW_TITLE);
 
+	conf.load("config.ini");
 	SetDisplayPropertiesFromRaylib();
 
 	auto iconMem = b::embed<"resources/icon.png">().vec();
@@ -642,6 +667,7 @@ int main(void)
 	style.Colors[ImGuiCol_FrameBgHovered] = rlImGuiColors::Convert(PXTONE_DARK_BLUE);
 	style.Colors[ImGuiCol_SliderGrab] = rlImGuiColors::Convert(PXTONE_GREEN);
 	style.Colors[ImGuiCol_SliderGrabActive] = rlImGuiColors::Convert(PXTONE_GREEN);
+	style.Colors[ImGuiCol_CheckMark] = rlImGuiColors::Convert(PXTONE_AS_LIGHT_AS_THE_SUN_ITSELF_GRAY);
 	ImGui::GetIO().IniFilename = NULL;
 
 	SetTargetFPS(60);
@@ -662,6 +688,8 @@ int main(void)
 	ma_device_uninit(&device);
 	NFD_Quit();
 	CloseWindow();
+
+	conf.save();
 
 	return 0;
 }
